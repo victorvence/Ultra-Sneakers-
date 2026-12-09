@@ -28,6 +28,139 @@ export default function Home() {
   const [edit, E] = useState(null);
   const [msg, M] = useState('');
   const [busy, B] = useState(false);
+  const [variants, V] = useState([]);
+  const [variant, SV] = useState({
+    size_label: '',
+    color: '',
+    stock: 0,
+    allow_preorder: false,
+    preorder_delivery_days: 15
+  });
+
+  async function loadVariants(productId) {
+    V([]);
+    if (!productId) return;
+
+    const { data, error } = await db
+      .from('product_variants')
+      .select('*')
+      .eq('product_id', productId)
+      .order('size_label');
+
+    if (error) {
+      M(error.message);
+      return;
+    }
+
+    V(data || []);
+  }
+
+  async function saveVariant() {
+    if (!admin || busy || !edit?.id) return;
+
+    if (!variant.size_label.trim() ||
+        !variant.color.trim()) {
+      M('Enter size and color.');
+      return;
+    }
+
+    if (!Number.isInteger(Number(variant.stock)) ||
+        Number(variant.stock) < 0 ||
+        !Number.isInteger(Number(variant.preorder_delivery_days)) ||
+        Number(variant.preorder_delivery_days) < 1) {
+      M('Invalid stock or delivery days.');
+      return;
+    }
+
+    B(true);
+
+    try {
+      const payload = {
+        product_id: edit.id,
+        size_label: variant.size_label.trim(),
+        color: variant.color.trim(),
+        stock: Number(variant.stock),
+        allow_preorder: variant.allow_preorder,
+        preorder_delivery_days:
+          Number(variant.preorder_delivery_days)
+      };
+
+      const duplicate = variants.some(v =>
+        v.id !== variant.id &&
+        v.size_label.toLowerCase() ===
+          payload.size_label.toLowerCase() &&
+        v.color.toLowerCase() ===
+          payload.color.toLowerCase()
+      );
+
+      if (duplicate) {
+        throw new Error('Size and color already exist.');
+      }
+
+      const { error } = await (
+        variant.id
+          ? db.from('product_variants')
+              .update(payload)
+              .eq('id', variant.id)
+              .eq('product_id', edit.id)
+              .select('id').single()
+          : db.from('product_variants')
+              .insert(payload)
+              .select('id').single()
+      );
+
+      if (error) throw error;
+
+      SV({
+        size_label: '',
+        color: '',
+        stock: 0,
+        allow_preorder: false,
+        preorder_delivery_days: 15
+      });
+
+      M('Variant saved.');
+      await loadVariants(edit.id);
+    } catch (error) {
+      M(error.message);
+    } finally {
+      B(false);
+    }
+  }
+
+  async function deleteVariant(id) {
+    if (!admin || busy || !edit?.id) return;
+    if (!window.confirm('Delete this size and color?')) return;
+
+    B(true);
+
+    try {
+      const { error } = await db
+        .from('product_variants')
+        .delete()
+        .eq('id', id)
+        .eq('product_id', edit.id)
+        .select('id').single();
+
+      if (error) throw error;
+
+      SV({
+        size_label: '',
+        color: '',
+        stock: 0,
+        allow_preorder: false,
+        preorder_delivery_days: 15
+      });
+
+      M('Variant deleted.');
+      await loadVariants(edit.id);
+    } catch (error) {
+      M(error.message);
+    } finally {
+      B(false);
+    }
+  }
+
 
   useEffect(() => {
     db.auth.getSession().then(({ data }) => {
@@ -244,8 +377,20 @@ export default function Home() {
     }
   }
 
+  
   function openEditor(product) {
     M('');
+
+    SV({
+      size_label: '',
+      color: '',
+      stock: 0,
+      allow_preorder: false,
+      preorder_delivery_days: 15
+    });
+
+    loadVariants(product.id);
+
     E({
       ...product,
       image_urls: [...(product.image_urls || [])]
@@ -391,6 +536,153 @@ export default function Home() {
                   )}
 
                   <hr />
+  <h2>Sizes, Colors & Inventory</h2>
+
+  {!edit.id ? (
+    <p>Save the product first to add inventory.</p>
+  ) : (
+    <div>
+      <label>
+        Size (US)
+        <input
+          placeholder="Example: 10.5"
+          value={variant.size_label}
+          onChange={e => SV(old => ({
+            ...old,
+            size_label: e.target.value
+          }))}
+        />
+      </label>
+
+      <label>
+        Color
+        <input
+          placeholder="Example: White"
+          value={variant.color}
+          onChange={e => SV(old => ({
+            ...old,
+            color: e.target.value
+          }))}
+        />
+      </label>
+
+      <label>
+        Stock Quantity
+        <input
+          type="number"
+          min="0"
+          step="1"
+          value={variant.stock}
+          onChange={e => SV(old => ({
+            ...old,
+            stock: e.target.value
+          }))}
+        />
+      </label>
+
+      <label>
+        <input
+          type="checkbox"
+          checked={variant.allow_preorder}
+          onChange={e => SV(old => ({
+            ...old,
+            allow_preorder: e.target.checked
+          }))}
+        />
+        Allow Pre-order
+      </label>
+
+      {variant.allow_preorder && (
+        <label>
+          Estimated Delivery (Days)
+          <input
+            type="number"
+            min="1"
+            step="1"
+            value={variant.preorder_delivery_days}
+            onChange={e => SV(old => ({
+              ...old,
+              preorder_delivery_days: e.target.value
+            }))}
+          />
+        </label>
+      )}
+
+      <button
+        type="button"
+        disabled={busy}
+        onClick={saveVariant}>
+        {variant.id ? 'Update Variant' : '+ Add Variant'}
+      </button>
+
+      {variant.id && (
+        <button
+          type="button"
+          onClick={() => SV({
+            size_label: '',
+            color: '',
+            stock: 0,
+            allow_preorder: false,
+            preorder_delivery_days: 15
+          })}>
+          Cancel Edit
+        </button>
+      )}
+
+      <h3>Available Variants ({variants.length})</h3>
+
+      {variants.map(v => (
+        <div key={v.id} style={{
+          border: '1px solid #555',
+          borderRadius: 12,
+          padding: 12,
+          marginBottom: 12
+        }}>
+          <strong>
+            US {v.size_label} — {v.color}
+          </strong>
+
+          <p>Stock: {v.stock}</p>
+
+          <p style={{
+            color: v.stock > 0
+              ? '#22c55e'
+              : v.allow_preorder
+                ? '#f59e0b'
+                : '#ef4444'
+          }}>
+            {v.stock > 0
+              ? 'In Stock'
+              : v.allow_preorder
+                ? 'Available to Order'
+                : 'Sold Out'}
+          </p>
+
+          {v.allow_preorder && (
+            <p>
+              Pre-order: {v.preorder_delivery_days} days
+            </p>
+          )}
+
+          <button
+            type="button"
+            onClick={() => SV({ ...v })}>
+            Edit
+          </button>
+
+          {' '}
+
+          <button
+            type="button"
+            onClick={() => deleteVariant(v.id)}>
+            Delete
+          </button>
+        </div>
+      ))}
+    </div>
+  )}
+
+  <hr />
 
                   <h2>Product Images</h2>
 
