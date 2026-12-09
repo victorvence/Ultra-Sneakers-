@@ -1,5 +1,6 @@
 
 
+
 'use client';
 
 import { useEffect, useState } from 'react';
@@ -8,6 +9,11 @@ import { createClient } from '@supabase/supabase-js';
 const db = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL,
   process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
+);
+
+const ALL_SIZES = Array.from(
+  { length: 29 },
+  (_, i) => String(2 + i * 0.5)
 );
 
 const blank = {
@@ -20,6 +26,23 @@ const blank = {
   image_urls: []
 };
 
+const newVariant = {
+  gender: 'men',
+  color: '',
+  stock: 0,
+  mode: 'preorder',
+  preorder_delivery_days: 15
+};
+
+const selectStyle = {
+  width: '100%',
+  padding: 14,
+  borderRadius: 10,
+  background: '#202024',
+  color: '#ffffff',
+  border: '1px solid #555'
+};
+
 export default function Home() {
   const [session, S] = useState(null);
   const [ready, R] = useState(false);
@@ -29,98 +52,164 @@ export default function Home() {
   const [msg, M] = useState('');
   const [busy, B] = useState(false);
   const [variants, V] = useState([]);
-  const [variant, SV] = useState({
-    size_label: '',
-    color: '',
-    stock: 0,
-    allow_preorder: false,
-    preorder_delivery_days: 15
-  });
+  const [variant, SV] = useState({...newVariant});
+  const [selectedSizes, SS] = useState([]);
+  const [inventoryReady, IR] = useState(false);
+
+  const vf = (k, v) =>
+    SV(old => ({ ...old, [k]: v }));
+
+  function resetVariant() {
+    SV({...newVariant});
+    SS([]);
+  }
+
+  function toggleSize(size) {
+    SS(old =>
+      variant.id
+        ? [size]
+        : old.includes(size)
+          ? old.filter(s => s !== size)
+          : [...old, size]
+    );
+  }
 
   async function loadVariants(productId) {
+    IR(false);
     V([]);
-    if (!productId) return;
+
+    if (!productId) return false;
 
     const { data, error } = await db
       .from('product_variants')
       .select('*')
-      .eq('product_id', productId)
-      .order('size_label');
+      .eq('product_id', productId);
 
     if (error) {
       M(error.message);
-      return;
+      return false;
     }
 
-    V(data || []);
+    V((data || []).sort((a, b) =>
+      a.gender.localeCompare(b.gender) ||
+      a.color.localeCompare(b.color) ||
+      Number(a.size_label) - Number(b.size_label)
+    ));
+
+    IR(true);
+    return true;
   }
 
-  async function saveVariant() {
-    if (!admin || busy || !edit?.id) return;
+  async function saveSizes() {
+    if (!admin || busy || !edit?.id ||
+        !inventoryReady) return;
 
-    if (!variant.size_label.trim() ||
-        !variant.color.trim()) {
-      M('Enter size and color.');
+    if (!selectedSizes.length) {
+      M('Select at least one size.');
       return;
     }
 
-    if (!Number.isInteger(Number(variant.stock)) ||
-        Number(variant.stock) < 0 ||
-        !Number.isInteger(Number(variant.preorder_delivery_days)) ||
-        Number(variant.preorder_delivery_days) < 1) {
+    const color = variant.color.trim();
+
+    if (!color) {
+      M('Enter a product color.');
+      return;
+    }
+
+    const stock = variant.mode === 'preorder'
+      ? 0 : Number(variant.stock);
+
+    const days = Number(
+      variant.preorder_delivery_days
+    );
+
+    if (
+      (variant.mode !== 'preorder' &&
+       String(variant.stock).trim() === '') ||
+      !Number.isInteger(stock) ||
+      stock < 0 ||
+      !Number.isInteger(days) ||
+      days < 1
+    ) {
       M('Invalid stock or delivery days.');
       return;
     }
 
+    const payloads = selectedSizes.map(size => ({
+      product_id: edit.id,
+      gender: variant.gender,
+      size_label: size,
+      color,
+      stock,
+      allow_preorder: variant.mode !== 'stock',
+      preorder_delivery_days: days
+    }));
+
     B(true);
+    M('Saving sizes...');
 
     try {
-      const payload = {
-        product_id: edit.id,
-        size_label: variant.size_label.trim(),
-        color: variant.color.trim(),
-        stock: Number(variant.stock),
-        allow_preorder: variant.allow_preorder,
-        preorder_delivery_days:
-          Number(variant.preorder_delivery_days)
-      };
-
-      const duplicate = variants.some(v =>
+      const exists = p => variants.some(v =>
         v.id !== variant.id &&
-        v.size_label.toLowerCase() ===
-          payload.size_label.toLowerCase() &&
-        v.color.toLowerCase() ===
-          payload.color.toLowerCase()
+        v.gender === p.gender &&
+        v.size_label === p.size_label &&
+        v.color.trim().toLowerCase() ===
+          p.color.toLowerCase()
       );
 
-      if (duplicate) {
-        throw new Error('Size and color already exist.');
+      let message;
+
+      if (variant.id) {
+        if (payloads.length !== 1) {
+          throw new Error('Select one size to edit.');
+        }
+
+        if (exists(payloads[0])) {
+          throw new Error('This variant already exists.');
+        }
+
+        const { error } = await db
+          .from('product_variants')
+          .update(payloads[0])
+          .eq('id', variant.id)
+          .eq('product_id', edit.id)
+          .select('id')
+          .single();
+
+        if (error) throw error;
+
+        message = 'Variant updated.';
+      } else {
+        const fresh = payloads.filter(p => !exists(p));
+        const skipped = payloads.length - fresh.length;
+
+        if (!fresh.length) {
+          M('All selected sizes already exist. Use Edit.');
+          return;
+        }
+
+        const { data, error } = await db
+          .from('product_variants')
+          .upsert(fresh, {
+            onConflict:
+              'product_id,gender,size_label,color',
+            ignoreDuplicates: true
+          })
+          .select('id');
+
+        if (error) throw error;
+
+        const saved = data?.length || 0;
+        message =
+          `${saved} size(s) saved. ` +
+          `${skipped + fresh.length - saved} existing size(s) skipped.`;
       }
 
-      const { error } = await (
-        variant.id
-          ? db.from('product_variants')
-              .update(payload)
-              .eq('id', variant.id)
-              .eq('product_id', edit.id)
-              .select('id').single()
-          : db.from('product_variants')
-              .insert(payload)
-              .select('id').single()
-      );
+      resetVariant();
 
-      if (error) throw error;
-
-      SV({
-        size_label: '',
-        color: '',
-        stock: 0,
-        allow_preorder: false,
-        preorder_delivery_days: 15
-      });
-
-      M('Variant saved.');
-      await loadVariants(edit.id);
+      if (await loadVariants(edit.id)) {
+        M(message);
+      }
     } catch (error) {
       M(error.message);
     } finally {
@@ -128,9 +217,26 @@ export default function Home() {
     }
   }
 
+  function editVariant(v) {
+    SV({
+      ...v,
+      mode: v.allow_preorder
+        ? v.stock > 0 ? 'both' : 'preorder'
+        : 'stock'
+    });
+
+    SS([v.size_label]);
+
+    document.getElementById('inventory-editor')
+      ?.scrollIntoView({ behavior: 'smooth' });
+  }
+
   async function deleteVariant(id) {
     if (!admin || busy || !edit?.id) return;
-    if (!window.confirm('Delete this size and color?')) return;
+
+    if (!window.confirm('Delete this size and color?')) {
+      return;
+    }
 
     B(true);
 
@@ -140,27 +246,22 @@ export default function Home() {
         .delete()
         .eq('id', id)
         .eq('product_id', edit.id)
-        .select('id').single();
+        .select('id')
+        .single();
 
       if (error) throw error;
 
-      SV({
-        size_label: '',
-        color: '',
-        stock: 0,
-        allow_preorder: false,
-        preorder_delivery_days: 15
-      });
+      resetVariant();
 
-      M('Variant deleted.');
-      await loadVariants(edit.id);
+      if (await loadVariants(edit.id)) {
+        M('Variant deleted.');
+      }
     } catch (error) {
       M(error.message);
     } finally {
       B(false);
     }
   }
-
 
   useEffect(() => {
     db.auth.getSession().then(({ data }) => {
@@ -171,10 +272,14 @@ export default function Home() {
     const { data } = db.auth.onAuthStateChange(
       (_, s) => {
         S(s);
+
         if (!s) {
           A(false);
           I([]);
           E(null);
+          V([]);
+          IR(false);
+          resetVariant();
         }
       }
     );
@@ -207,7 +312,9 @@ export default function Home() {
         .maybeSingle()
         .then(({ data, error }) => {
           if (!live) return;
+
           A(!!data);
+
           if (data) load();
           else M(error?.message || 'Access denied');
         });
@@ -327,7 +434,15 @@ export default function Home() {
 
   async function save(e) {
     e.preventDefault();
-    if (!admin || busy) return;
+
+    if (!admin || busy || !edit) return;
+
+    if (selectedSizes.length &&
+        !window.confirm(
+          'Selected sizes are not saved. Save product only?'
+        )) {
+      return;
+    }
 
     B(true);
     M('');
@@ -351,25 +466,30 @@ export default function Home() {
         updated_at: new Date().toISOString()
       };
 
-      const { error } = await (
+      const { data, error } = await (
         id
           ? db.from('products')
               .update(payload)
               .eq('id', id)
-              .select('id')
+              .select('*')
               .single()
           : db.from('products')
               .insert(payload)
-              .select('id')
+              .select('*')
               .single()
       );
 
       if (error) throw error;
 
-      E(null);
-      const loaded = await load();
+      resetVariant();
+      E(data);
 
-      if (loaded) M('Product saved.');
+      const loaded = await load();
+      const inventoryLoaded = await loadVariants(data.id);
+
+      if (loaded && inventoryLoaded) {
+        M('Product saved.');
+      }
     } catch (error) {
       M(error.message);
     } finally {
@@ -377,24 +497,23 @@ export default function Home() {
     }
   }
 
-  
-  function openEditor(product) {
+  async function openEditor(product) {
+    B(true);
     M('');
-
-    SV({
-      size_label: '',
-      color: '',
-      stock: 0,
-      allow_preorder: false,
-      preorder_delivery_days: 15
-    });
-
-    loadVariants(product.id);
+    resetVariant();
 
     E({
       ...product,
       image_urls: [...(product.image_urls || [])]
     });
+
+    try {
+      await loadVariants(product.id);
+    } catch (error) {
+      M(error.message);
+    } finally {
+      B(false);
+    }
 
     setTimeout(() => {
       document.getElementById('product-editor')
@@ -494,326 +613,441 @@ export default function Home() {
 
                   <h2>Edit Product</h2>
 
+                  {msg && <p role="status">{msg}</p>}
+
                   <fieldset disabled={busy}
-                    style={{ border: 0, padding: 0, margin: 0 }}>
+                    style={{
+                      border: 0,
+                      padding: 0,
+                      margin: 0,
+                      minWidth: 0
+                    }}>
 
-                  <label>
-                    Product Name
-                    <input required value={edit.name}
-                      onChange={e => field('name', e.target.value)} />
-                  </label>
-
-                  <label>
-                    Brand
-                    <input value={edit.brand || ''}
-                      onChange={e => field('brand', e.target.value)} />
-                  </label>
-
-                  <label>
-                    Price (USD)
-                    <input type="number" min="0" step="0.01"
-                      required value={edit.price_cents / 100}
-                      onChange={e => field('price_cents',
-                        Math.round(Number(e.target.value) * 100))} />
-                  </label>
-
-                  <label>
-                    <input type="checkbox"
-                      checked={edit.shipping_included}
-                      onChange={e => field('shipping_included',
-                        e.target.checked)} />
-                    Shipping included
-                  </label>
-
-                  {!edit.shipping_included && (
                     <label>
-                      Shipping Cost (USD)
-                      <input type="number" min="0" step="0.01"
-                        required value={edit.shipping_cost_cents / 100}
-                        onChange={e => field('shipping_cost_cents',
-                          Math.round(Number(e.target.value) * 100))} />
+                      Product Name
+                      <input required value={edit.name}
+                        onChange={e => field(
+                          'name', e.target.value
+                        )} />
                     </label>
-                  )}
 
-                  <hr />
-  <h2>Sizes, Colors & Inventory</h2>
+                    <label>
+                      Brand
+                      <input value={edit.brand || ''}
+                        onChange={e => field(
+                          'brand', e.target.value
+                        )} />
+                    </label>
 
-  {!edit.id ? (
-    <p>Save the product first to add inventory.</p>
-  ) : (
-    <div>
-      <label>
-        Size (US)
-        <input
-          placeholder="Example: 10.5"
-          value={variant.size_label}
-          onChange={e => SV(old => ({
-            ...old,
-            size_label: e.target.value
-          }))}
-        />
-      </label>
+                    <label>
+                      Price (USD)
+                      <input type="number" min="0"
+                        step="0.01" required
+                        value={edit.price_cents / 100}
+                        onChange={e => field(
+                          'price_cents',
+                          Math.round(Number(e.target.value) * 100)
+                        )} />
+                    </label>
 
-      <label>
-        Color
-        <input
-          placeholder="Example: White"
-          value={variant.color}
-          onChange={e => SV(old => ({
-            ...old,
-            color: e.target.value
-          }))}
-        />
-      </label>
-
-      
-<label>
-  Product Availability
-
-  <select
-    value={
-      variant.allow_preorder
-        ? Number(variant.stock) > 0
-          ? 'both'
-          : 'preorder'
-        : 'stock'
-    }
-    onChange={e => {
-      const mode = e.target.value;
-
-      SV(old => ({
-        ...old,
-        allow_preorder: mode !== 'stock',
-        stock: mode === 'preorder'
-          ? 0
-          : Math.max(1, Number(old.stock) || 0)
-      }));
-    }}
-    style={{
-      width: '100%',
-      padding: 14,
-      borderRadius: 10,
-      background: '#202024',
-      color: '#ffffff',
-      border: '1px solid #555'
-    }}
-  >
-    <option value="stock">
-      In Stock
-    </option>
-
-    <option value="preorder">
-      Pre-order
-    </option>
-
-    <option value="both">
-      Both - Stock & Pre-order
-    </option>
-  </select>
-</label>
-
-<label>
-  Stock Quantity
-
-  <input
-    type="number"
-    min="0"
-    step="1"
-    value={variant.stock}
-    onChange={e => SV(old => ({
-      ...old,
-      stock: e.target.value
-    }))}
-  />
-</label>
-
-
-      <label>
-        <input
-          type="checkbox"
-          checked={variant.allow_preorder}
-          onChange={e => SV(old => ({
-            ...old,
-            allow_preorder: e.target.checked
-          }))}
-        />
-        Allow Pre-order
-      </label>
-
-      {variant.allow_preorder && (
-        <label>
-          Estimated Delivery (Days)
-          <input
-            type="number"
-            min="1"
-            step="1"
-            value={variant.preorder_delivery_days}
-            onChange={e => SV(old => ({
-              ...old,
-              preorder_delivery_days: e.target.value
-            }))}
-          />
-        </label>
-      )}
-
-      <button
-        type="button"
-        disabled={busy}
-        onClick={saveVariant}>
-        {variant.id ? 'Update Variant' : '+ Add Variant'}
-      </button>
-
-      {variant.id && (
-        <button
-          type="button"
-          onClick={() => SV({
-            size_label: '',
-            color: '',
-            stock: 0,
-            allow_preorder: false,
-            preorder_delivery_days: 15
-          })}>
-          Cancel Edit
-        </button>
-      )}
-
-      <h3>Available Variants ({variants.length})</h3>
-
-      {variants.map(v => (
-        <div key={v.id} style={{
-          border: '1px solid #555',
-          borderRadius: 12,
-          padding: 12,
-          marginBottom: 12
-        }}>
-          <strong>
-            US {v.size_label} — {v.color}
-          </strong>
-
-          <p>Stock: {v.stock}</p>
-
-          <p style={{
-            color: v.stock > 0
-              ? '#22c55e'
-              : v.allow_preorder
-                ? '#f59e0b'
-                : '#ef4444'
-          }}>
-            {v.stock > 0
-              ? 'In Stock'
-              : v.allow_preorder
-                ? 'Available to Order'
-                : 'Sold Out'}
-          </p>
-
-          {v.allow_preorder && (
-            <p>
-              Pre-order: {v.preorder_delivery_days} days
-            </p>
-          )}
-
-          <button
-            type="button"
-            onClick={() => SV({ ...v })}>
-            Edit
-          </button>
-
-          {' '}
-
-          <button
-            type="button"
-            onClick={() => deleteVariant(v.id)}>
-            Delete
-          </button>
-        </div>
-      ))}
-    </div>
-  )}
-
-  <hr />
-
-                  <h2>Product Images</h2>
-
-                  <p>Add photos from your device.</p>
-                  <p>JPG, PNG or WEBP — max 10 MB each.</p>
-
-                  <input
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    multiple
-                    onChange={uploadImages}
-                  />
-
-                  <div style={{
-                    display: 'grid',
-                    gridTemplateColumns:
-                      'repeat(auto-fit, minmax(130px, 1fr))',
-                    gap: 12,
-                    marginTop: 20
-                  }}>
-
-                    {(edit.image_urls || []).map((url, index) => (
-                      <div key={url + index} style={{
-                        background: '#202024',
-                        padding: 10,
-                        borderRadius: 12
-                      }}>
-
-                        <img
-                          src={url}
-                          alt={`Product photo ${index + 1}`}
-                          style={{
-                            width: '100%',
-                            height: 130,
-                            objectFit: 'contain',
-                            borderRadius: 8
-                          }}
-                        />
-
-                        <p>
-                          {index === 0
-                            ? 'Main Photo'
-                            : `Photo ${index + 1}`}
-                        </p>
-
-                        {index !== 0 && (
-                          <button type="button"
-                            onClick={() => makeMain(index)}
-                            style={{ fontSize: 12, marginBottom: 8 }}>
-                            Set as Main
-                          </button>
-                        )}
-
-                        <button type="button"
-                          onClick={() => removeImage(index)}
-                          style={{ fontSize: 12 }}>
-                          Remove
-                        </button>
-
-                      </div>
-                    ))}
-                  </div>
-
-                  <p>
                     <label>
                       <input type="checkbox"
-                        checked={edit.active}
-                        onChange={e => field('active', e.target.checked)} />
-                      Publish Product
+                        checked={edit.shipping_included}
+                        onChange={e => field(
+                          'shipping_included', e.target.checked
+                        )} />
+                      Shipping included
                     </label>
-                  </p>
 
-                  <button disabled={busy}>
-                    {busy ? 'Please wait...' : 'Save Product'}
-                  </button>
+                    {!edit.shipping_included && (
+                      <label>
+                        Shipping Cost (USD)
+                        <input type="number" min="0"
+                          step="0.01" required
+                          value={edit.shipping_cost_cents / 100}
+                          onChange={e => field(
+                            'shipping_cost_cents',
+                            Math.round(Number(e.target.value) * 100)
+                          )} />
+                      </label>
+                    )}
 
-                  {' '}
+                    <hr />
 
-                  <button type="button"
-                    disabled={busy}
-                    onClick={() => E(null)}>
-                    Cancel
-                  </button>
+                    <section id="inventory-editor">
+                      <h2>Sizes, Colors & Inventory</h2>
+
+                      {!edit.id ? (
+                        <p>Save Product first to add sizes.</p>
+                      ) : !inventoryReady ? (
+                        <button type="button"
+                          onClick={async () => {
+                            B(true);
+                            try {
+                              await loadVariants(edit.id);
+                            } finally {
+                              B(false);
+                            }
+                          }}>
+                          Reload Inventory
+                        </button>
+                      ) : (
+                        <>
+                          <label>
+                            Size Category
+
+                            <select
+                              style={selectStyle}
+                              value={variant.gender}
+                              onChange={e => {
+                                vf('gender', e.target.value);
+                                if (!variant.id) SS([]);
+                              }}>
+                              <option value="men">Men</option>
+                              <option value="women">Women</option>
+                              <option value="unisex">Unisex</option>
+                            </select>
+                          </label>
+
+                          <label>
+                            Product Color
+                            <input
+                              placeholder="White / Blue"
+                              value={variant.color}
+                              onChange={e => vf(
+                                'color', e.target.value
+                              )}
+                            />
+                          </label>
+
+                          <label>
+                            Product Availability
+
+                            <select
+                              style={selectStyle}
+                              value={variant.mode}
+                              onChange={e => {
+                                const mode = e.target.value;
+                                SV(old => ({
+                                  ...old,
+                                  mode,
+                                  stock: mode === 'preorder'
+                                    ? 0 : old.stock
+                                }));
+                              }}>
+                              <option value="stock">
+                                In Stock
+                              </option>
+                              <option value="preorder">
+                                Pre-order
+                              </option>
+                              <option value="both">
+                                Both - Stock & Pre-order
+                              </option>
+                            </select>
+                          </label>
+
+                          <h3>Select Sizes (US)</h3>
+
+                          <p>
+                            {selectedSizes.length} size(s) selected
+                          </p>
+
+                          {!variant.id && (
+                            <div style={{
+                              display: 'flex',
+                              gap: 10,
+                              marginBottom: 15
+                            }}>
+                              <button type="button"
+                                onClick={() => SS([...ALL_SIZES])}>
+                                Select All
+                              </button>
+
+                              <button type="button"
+                                onClick={() => SS([])}>
+                                Clear All
+                              </button>
+                            </div>
+                          )}
+
+                          <div style={{
+                            display: 'grid',
+                            gridTemplateColumns:
+                              'repeat(auto-fit, minmax(48px, 1fr))',
+                            gap: 8,
+                            marginBottom: 20
+                          }}>
+                            {[...new Set([
+                              ...ALL_SIZES,
+                              ...selectedSizes
+                            ])].map(size => (
+                              <button
+                                key={size}
+                                type="button"
+                                aria-pressed={
+                                  selectedSizes.includes(size)
+                                }
+                                onClick={() => toggleSize(size)}
+                                style={{
+                                  background:
+                                    selectedSizes.includes(size)
+                                      ? '#d90429'
+                                      : '#252529',
+                                  color: '#ffffff',
+                                  border:
+                                    selectedSizes.includes(size)
+                                      ? '2px solid #ff526d'
+                                      : '1px solid #555',
+                                  borderRadius: 9,
+                                  minHeight: 48,
+                                  width: '100%',
+                                  padding: 6,
+                                  fontSize: 15,
+                                  fontWeight: 700
+                                }}>
+                                {size}
+                              </button>
+                            ))}
+                          </div>
+
+                          {variant.mode !== 'preorder' && (
+                            <label>
+                              Stock Quantity Per Size
+
+                              <input
+                                type="number"
+                                min="0"
+                                step="1"
+                                value={variant.stock}
+                                onChange={e => vf(
+                                  'stock', e.target.value
+                                )}
+                              />
+                            </label>
+                          )}
+
+                          {variant.mode !== 'stock' && (
+                            <label>
+                              Estimated Delivery (Days)
+
+                              <input
+                                type="number"
+                                min="1"
+                                step="1"
+                                value={variant.preorder_delivery_days}
+                                onChange={e => vf(
+                                  'preorder_delivery_days',
+                                  e.target.value
+                                )}
+                              />
+                            </label>
+                          )}
+
+                          <button
+                            type="button"
+                            disabled={busy || !selectedSizes.length}
+                            onClick={saveSizes}
+                            style={{
+                              width: '100%',
+                              padding: 16,
+                              background: '#d90429',
+                              color: '#ffffff',
+                              borderRadius: 10
+                            }}>
+                            {variant.id
+                              ? 'Update Variant'
+                              : `Save ${selectedSizes.length} Selected Sizes`}
+                          </button>
+
+                          {variant.id && (
+                            <button type="button"
+                              onClick={resetVariant}>
+                              Cancel Edit
+                            </button>
+                          )}
+
+                          <p>
+                            Existing sizes are skipped to protect
+                            saved stock. Use Edit to change them.
+                          </p>
+
+                          {msg && <p role="status">{msg}</p>}
+
+                          <h3>
+                            Available Variants ({variants.length})
+                          </h3>
+
+                          {['men', 'women', 'unisex'].map(g => {
+                            const group = variants.filter(
+                              v => v.gender === g
+                            );
+
+                            if (!group.length) return null;
+
+                            return (
+                              <div key={g}>
+                                <h3 style={{
+                                  textTransform: 'capitalize'
+                                }}>
+                                  {g} ({group.length})
+                                </h3>
+
+                                {group.map(v => (
+                                  <div key={v.id} style={{
+                                    border: '1px solid #555',
+                                    borderRadius: 12,
+                                    padding: 12,
+                                    marginBottom: 12
+                                  }}>
+                                    <strong>
+                                      US {v.size_label} — {v.color}
+                                    </strong>
+
+                                    <p>Stock: {v.stock}</p>
+
+                                    <p style={{
+                                      color: v.stock > 0
+                                        ? '#22c55e'
+                                        : v.allow_preorder
+                                          ? '#f59e0b'
+                                          : '#ef4444'
+                                    }}>
+                                      {v.stock > 0
+                                        ? 'In Stock'
+                                        : v.allow_preorder
+                                          ? 'Available to Order'
+                                          : 'Sold Out'}
+                                    </p>
+
+                                    {v.allow_preorder && (
+                                      <p>
+                                        Pre-order: {
+                                          v.preorder_delivery_days
+                                        } days
+                                      </p>
+                                    )}
+
+                                    <button type="button"
+                                      onClick={() => editVariant(v)}>
+                                      Edit
+                                    </button>
+
+                                    {' '}
+
+                                    <button type="button"
+                                      onClick={() => deleteVariant(v.id)}>
+                                      Delete
+                                    </button>
+                                  </div>
+                                ))}
+                              </div>
+                            );
+                          })}
+                        </>
+                      )}
+                    </section>
+
+                    <hr />
+
+                    <h2>Product Images</h2>
+
+                    <p>Add photos from your device.</p>
+                    <p>JPG, PNG or WEBP — max 10 MB each.</p>
+
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      multiple
+                      onChange={uploadImages}
+                    />
+
+                    <div style={{
+                      display: 'grid',
+                      gridTemplateColumns:
+                        'repeat(auto-fit, minmax(130px, 1fr))',
+                      gap: 12,
+                      marginTop: 20
+                    }}>
+
+                      {(edit.image_urls || []).map((url, index) => (
+                        <div key={url + index} style={{
+                          background: '#202024',
+                          padding: 10,
+                          borderRadius: 12
+                        }}>
+
+                          <img
+                            src={url}
+                            alt={`Product photo ${index + 1}`}
+                            style={{
+                              width: '100%',
+                              height: 130,
+                              objectFit: 'contain',
+                              borderRadius: 8
+                            }}
+                          />
+
+                          <p>
+                            {index === 0
+                              ? 'Main Photo'
+                              : `Photo ${index + 1}`}
+                          </p>
+
+                          {index !== 0 && (
+                            <button type="button"
+                              onClick={() => makeMain(index)}
+                              style={{
+                                fontSize: 12,
+                                marginBottom: 8
+                              }}>
+                              Set as Main
+                            </button>
+                          )}
+
+                          <button type="button"
+                            onClick={() => removeImage(index)}
+                            style={{ fontSize: 12 }}>
+                            Remove
+                          </button>
+
+                        </div>
+                      ))}
+                    </div>
+
+                    <p>
+                      <label>
+                        <input type="checkbox"
+                          checked={edit.active}
+                          onChange={e => field(
+                            'active', e.target.checked
+                          )} />
+                        Publish Product
+                      </label>
+                    </p>
+
+                    <button disabled={busy}>
+                      {busy ? 'Please wait...' : 'Save Product'}
+                    </button>
+
+                    {' '}
+
+                    <button type="button"
+                      disabled={busy}
+                      onClick={() => {
+                        if (window.confirm(
+                          'Close editor? Unsaved changes will be lost.'
+                        )) {
+                          E(null);
+                          resetVariant();
+                          V([]);
+                          IR(false);
+                        }
+                      }}>
+                      Close
+                    </button>
+
+                    {msg && <p role="status">{msg}</p>}
 
                   </fieldset>
                 </form>
