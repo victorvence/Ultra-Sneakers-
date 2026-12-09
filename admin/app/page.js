@@ -566,19 +566,67 @@ export default function Home() {
         />
       </label>
 
-      <label>
-        Stock Quantity
-        <input
-          type="number"
-          min="0"
-          step="1"
-          value={variant.stock}
-          onChange={e => SV(old => ({
-            ...old,
-            stock: e.target.value
-          }))}
-        />
-      </label>
+      
+<label>
+  Product Availability
+
+  <select
+    value={
+      variant.allow_preorder
+        ? Number(variant.stock) > 0
+          ? 'both'
+          : 'preorder'
+        : 'stock'
+    }
+    onChange={e => {
+      const mode = e.target.value;
+
+      SV(old => ({
+        ...old,
+        allow_preorder: mode !== 'stock',
+        stock: mode === 'preorder'
+          ? 0
+          : Math.max(1, Number(old.stock) || 0)
+      }));
+    }}
+    style={{
+      width: '100%',
+      padding: 14,
+      borderRadius: 10,
+      background: '#202024',
+      color: '#ffffff',
+      border: '1px solid #555'
+    }}
+  >
+    <option value="stock">
+      In Stock
+    </option>
+
+    <option value="preorder">
+      Pre-order
+    </option>
+
+    <option value="both">
+      Both - Stock & Pre-order
+    </option>
+  </select>
+</label>
+
+<label>
+  Stock Quantity
+
+  <input
+    type="number"
+    min="0"
+    step="1"
+    value={variant.stock}
+    onChange={e => SV(old => ({
+      ...old,
+      stock: e.target.value
+    }))}
+  />
+</label>
+
 
       <label>
         <input
