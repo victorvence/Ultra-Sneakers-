@@ -1,3 +1,4 @@
+
 'use client';
 
 import { useEffect, useState } from 'react';
@@ -14,7 +15,8 @@ const blank = {
   price_cents: 0,
   shipping_included: true,
   shipping_cost_cents: 0,
-  active: false
+  active: false,
+  image_urls: []
 };
 
 export default function Home() {
@@ -35,9 +37,11 @@ export default function Home() {
     const { data } = db.auth.onAuthStateChange(
       (_, s) => {
         S(s);
-        A(false);
-        I([]);
-        E(null);
+        if (!s) {
+          A(false);
+          I([]);
+          E(null);
+        }
       }
     );
 
@@ -50,8 +54,13 @@ export default function Home() {
       .select('*')
       .order('name');
 
-    if (error) M(error.message);
-    else I(data);
+    if (error) {
+      M(error.message);
+      return false;
+    }
+
+    I(data || []);
+    return true;
   }
 
   useEffect(() => {
@@ -78,59 +87,174 @@ export default function Home() {
     B(true);
     M('');
 
-    const f = new FormData(e.currentTarget);
+    try {
+      const f = new FormData(e.currentTarget);
 
-    const { error } = await db.auth.signInWithPassword({
-      email: f.get('email'),
-      password: f.get('password')
-    });
+      const { error } = await db.auth.signInWithPassword({
+        email: f.get('email'),
+        password: f.get('password')
+      });
 
-    if (error) M(error.message);
-    B(false);
-  }
-
-  async function save(e) {
-    e.preventDefault();
-    if (!admin) return;
-
-    B(true);
-    M('');
-
-    const {
-      id, name, brand, price_cents,
-      shipping_included, shipping_cost_cents,
-      active
-    } = edit;
-
-    const payload = {
-      name,
-      brand,
-      price_cents,
-      shipping_included,
-      shipping_cost_cents: shipping_included
-        ? 0 : shipping_cost_cents,
-      active,
-      updated_at: new Date().toISOString()
-    };
-
-    const { error } = await (
-      id
-        ? db.from('products').update(payload).eq('id', id)
-        : db.from('products').insert(payload)
-    );
-
-    if (error) M(error.message);
-    else {
-      E(null);
-      await load();
-      M('Product saved.');
+      if (error) throw error;
+    } catch (error) {
+      M(error.message);
+    } finally {
+      B(false);
     }
-
-    B(false);
   }
 
   const field = (k, v) =>
     E(old => ({ ...old, [k]: v }));
+
+  async function uploadImages(e) {
+    const files = Array.from(e.target.files || []);
+    e.target.value = '';
+
+    if (!admin || !edit || busy || !files.length) return;
+
+    B(true);
+    M('Uploading images...');
+
+    const allowed = {
+      'image/jpeg': 'jpg',
+      'image/png': 'png',
+      'image/webp': 'webp'
+    };
+
+    let uploaded = 0;
+
+    try {
+      for (const file of files) {
+        const ext = allowed[file.type];
+
+        if (!ext) {
+          throw new Error(
+            'Please use JPG, PNG or WEBP images.'
+          );
+        }
+
+        if (file.size > 10 * 1024 * 1024) {
+          throw new Error('Maximum image size is 10 MB.');
+        }
+
+        const path =
+          `${session.user.id}/${crypto.randomUUID()}.${ext}`;
+
+        const { error } = await db.storage
+          .from('product-images')
+          .upload(path, file, {
+            contentType: file.type,
+            upsert: false
+          });
+
+        if (error) throw error;
+
+        const { data } = db.storage
+          .from('product-images')
+          .getPublicUrl(path);
+
+        E(old => ({
+          ...old,
+          image_urls: [
+            ...(old.image_urls || []),
+            data.publicUrl
+          ]
+        }));
+
+        uploaded++;
+      }
+
+      M('Images uploaded. Save Product to confirm.');
+    } catch (error) {
+      M(`${uploaded} image(s) uploaded. ${error.message}`);
+    } finally {
+      B(false);
+    }
+  }
+
+  function removeImage(index) {
+    E(old => ({
+      ...old,
+      image_urls: old.image_urls.filter(
+        (_, i) => i !== index
+      )
+    }));
+  }
+
+  function makeMain(index) {
+    E(old => {
+      const images = [...old.image_urls];
+      const [selected] = images.splice(index, 1);
+      images.unshift(selected);
+
+      return { ...old, image_urls: images };
+    });
+  }
+
+  async function save(e) {
+    e.preventDefault();
+    if (!admin || busy) return;
+
+    B(true);
+    M('');
+
+    try {
+      const {
+        id, name, brand, price_cents,
+        shipping_included, shipping_cost_cents,
+        active, image_urls
+      } = edit;
+
+      const payload = {
+        name,
+        brand,
+        price_cents,
+        shipping_included,
+        shipping_cost_cents: shipping_included
+          ? 0 : shipping_cost_cents,
+        active,
+        image_urls: image_urls || [],
+        updated_at: new Date().toISOString()
+      };
+
+      const { error } = await (
+        id
+          ? db.from('products')
+              .update(payload)
+              .eq('id', id)
+              .select('id')
+              .single()
+          : db.from('products')
+              .insert(payload)
+              .select('id')
+              .single()
+      );
+
+      if (error) throw error;
+
+      E(null);
+      const loaded = await load();
+
+      if (loaded) M('Product saved.');
+    } catch (error) {
+      M(error.message);
+    } finally {
+      B(false);
+    }
+  }
+
+  function openEditor(product) {
+    M('');
+    E({
+      ...product,
+      image_urls: [...(product.image_urls || [])]
+    });
+
+    setTimeout(() => {
+      document.getElementById('product-editor')
+        ?.scrollIntoView({ behavior: 'smooth' });
+    }, 100);
+  }
 
   return (
     <main>
@@ -162,7 +286,8 @@ export default function Home() {
         </form>
       ) : (
         <>
-          <button onClick={() => db.auth.signOut()}>
+          <button disabled={busy}
+            onClick={() => db.auth.signOut()}>
             Sign out
           </button>
 
@@ -171,7 +296,8 @@ export default function Home() {
               <section className="card">
                 <h2>Products ({items.length})</h2>
 
-                <button onClick={() => E({ ...blank })}>
+                <button disabled={busy}
+                  onClick={() => openEditor(blank)}>
                   + Add Product
                 </button>
               </section>
@@ -179,6 +305,22 @@ export default function Home() {
               <div className="grid">
                 {items.map(p => (
                   <div className="card" key={p.id}>
+
+                    {p.image_urls?.[0] && (
+                      <img
+                        src={p.image_urls[0]}
+                        alt={p.name}
+                        loading="lazy"
+                        style={{
+                          width: '100%',
+                          height: 220,
+                          objectFit: 'contain',
+                          borderRadius: 14,
+                          background: '#202024'
+                        }}
+                      />
+                    )}
+
                     <h2>{p.name}</h2>
                     <p>{p.brand}</p>
                     <h2>${(p.price_cents / 100).toFixed(2)}</h2>
@@ -190,8 +332,10 @@ export default function Home() {
                     </p>
 
                     <p>{p.active ? 'Published' : 'Draft'}</p>
+                    <p>{p.image_urls?.length || 0} photos</p>
 
-                    <button onClick={() => E({ ...p })}>
+                    <button disabled={busy}
+                      onClick={() => openEditor(p)}>
                       Edit Product
                     </button>
                   </div>
@@ -199,8 +343,13 @@ export default function Home() {
               </div>
 
               {edit && (
-                <form className="card" onSubmit={save}>
+                <form id="product-editor"
+                  className="card" onSubmit={save}>
+
                   <h2>Edit Product</h2>
+
+                  <fieldset disabled={busy}
+                    style={{ border: 0, padding: 0, margin: 0 }}>
 
                   <label>
                     Product Name
@@ -240,19 +389,92 @@ export default function Home() {
                     </label>
                   )}
 
+                  <hr />
+
+                  <h2>Product Images</h2>
+
+                  <p>Add photos from your device.</p>
+                  <p>JPG, PNG or WEBP — max 10 MB each.</p>
+
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    multiple
+                    onChange={uploadImages}
+                  />
+
+                  <div style={{
+                    display: 'grid',
+                    gridTemplateColumns:
+                      'repeat(auto-fit, minmax(130px, 1fr))',
+                    gap: 12,
+                    marginTop: 20
+                  }}>
+
+                    {(edit.image_urls || []).map((url, index) => (
+                      <div key={url + index} style={{
+                        background: '#202024',
+                        padding: 10,
+                        borderRadius: 12
+                      }}>
+
+                        <img
+                          src={url}
+                          alt={`Product photo ${index + 1}`}
+                          style={{
+                            width: '100%',
+                            height: 130,
+                            objectFit: 'contain',
+                            borderRadius: 8
+                          }}
+                        />
+
+                        <p>
+                          {index === 0
+                            ? 'Main Photo'
+                            : `Photo ${index + 1}`}
+                        </p>
+
+                        {index !== 0 && (
+                          <button type="button"
+                            onClick={() => makeMain(index)}
+                            style={{ fontSize: 12, marginBottom: 8 }}>
+                            Set as Main
+                          </button>
+                        )}
+
+                        <button type="button"
+                          onClick={() => removeImage(index)}
+                          style={{ fontSize: 12 }}>
+                          Remove
+                        </button>
+
+                      </div>
+                    ))}
+                  </div>
+
                   <p>
                     <label>
-                      <input type="checkbox" checked={edit.active}
+                      <input type="checkbox"
+                        checked={edit.active}
                         onChange={e => field('active', e.target.checked)} />
                       Publish Product
                     </label>
                   </p>
 
-                  <button disabled={busy}>Save Product</button>
+                  <button disabled={busy}>
+                    {busy ? 'Please wait...' : 'Save Product'}
+                  </button>
+
                   {' '}
-                  <button type="button" onClick={() => E(null)}>
+
+                  <button type="button"
+                    disabled={busy}
+                    onClick={() => E(null)}>
                     Cancel
                   </button>
+
+                  </fieldset>
                 </form>
               )}
             </>
