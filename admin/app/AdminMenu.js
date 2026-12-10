@@ -12,7 +12,7 @@ const supabase = createClient(
 );
 
 const modules = [
-  { icon: '▦', name: 'Dashboard', path: '/dashboard', ready: false },
+  { icon: '▦', name: 'Dashboard', path: '/dashboard', ready: true },
   { icon: '📦', name: 'Products', path: '/', ready: true },
   { icon: '🛍', name: 'Orders', path: '/orders', ready: true },
   { icon: '👥', name: 'Customers', path: '/customers', ready: false },
