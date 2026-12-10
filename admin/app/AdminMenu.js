@@ -17,7 +17,7 @@ const modules = [
   { icon: '🛍', name: 'Orders', path: '/orders', ready: true },
   { icon: '👥', name: 'Customers', path: '/customers', ready: true },
   { icon: '▤', name: 'Inventory', path: '/inventory', ready: true },
-  { icon: '💳', name: 'Payments', path: '/payments', ready: false },
+  { icon: '💳', name: 'Payments', path: '/payments', ready: true },
   { icon: '🚚', name: 'Shipping', path: '/shipping', ready: false },
   { icon: '📊', name: 'Analytics', path: '/analytics', ready: false },
   { icon: '🏷', name: 'Discount Coupons', path: '/coupons', ready: false },
