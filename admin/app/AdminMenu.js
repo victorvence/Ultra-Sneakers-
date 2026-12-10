@@ -1,0 +1,504 @@
+
+'use client';
+
+import { useState, useEffect } from 'react';
+import { usePathname } from 'next/navigation';
+import Link from 'next/link';
+import { createClient } from '@supabase/supabase-js';
+
+const supabase = createClient(
+  process.env.NEXT_PUBLIC_SUPABASE_URL,
+  process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
+);
+
+const modules = [
+  { icon: '▦', name: 'Dashboard', path: '/dashboard', ready: false },
+  { icon: '📦', name: 'Products', path: '/', ready: true },
+  { icon: '🛍', name: 'Orders', path: '/orders', ready: true },
+  { icon: '👥', name: 'Customers', path: '/customers', ready: false },
+  { icon: '▤', name: 'Inventory', path: '/inventory', ready: false },
+  { icon: '💳', name: 'Payments', path: '/payments', ready: false },
+  { icon: '🚚', name: 'Shipping', path: '/shipping', ready: false },
+  { icon: '📊', name: 'Analytics', path: '/analytics', ready: false },
+  { icon: '🏷', name: 'Discount Coupons', path: '/coupons', ready: false },
+  { icon: '⚙', name: 'Settings', path: '/settings', ready: false }
+];
+
+export default function AdminMenu() {
+  const pathname = usePathname();
+
+  const [open, setOpen] = useState(false);
+  const [authorized, setAuthorized] = useState(false);
+  const [email, setEmail] = useState('');
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let mounted = true;
+
+    async function checkAdmin() {
+      const { data, error } = await supabase.auth.getUser();
+
+      if (!mounted) return;
+
+      if (error || !data.user) {
+        setAuthorized(false);
+        setOpen(false);
+        return;
+      }
+
+      const { data: admin, error: adminError } = await supabase
+        .from('admins')
+        .select('user_id')
+        .eq('user_id', data.user.id)
+        .maybeSingle();
+
+      if (!mounted) return;
+
+      if (adminError || !admin) {
+        setAuthorized(false);
+        setOpen(false);
+        return;
+      }
+
+      setEmail(data.user.email || '');
+      setAuthorized(true);
+    }
+
+    checkAdmin();
+
+    const { data: listener } =
+      supabase.auth.onAuthStateChange(() => {
+        setAuthorized(false);
+        setTimeout(checkAdmin, 0);
+      });
+
+    return () => {
+      mounted = false;
+      listener.subscription.unsubscribe();
+    };
+  }, []);
+
+  useEffect(() => {
+    setOpen(false);
+  }, [pathname]);
+
+  async function logout() {
+    setError('');
+
+    const { error } = await supabase.auth.signOut();
+
+    if (error) {
+      setError(error.message);
+      return;
+    }
+
+    setAuthorized(false);
+    setOpen(false);
+    window.location.href = '/';
+  }
+
+  if (!authorized) return null;
+
+  return (
+    <>
+      <header className="us-admin-header">
+        <button
+          type="button"
+          className="us-menu-toggle"
+          onClick={() => setOpen(true)}
+          aria-label="Open admin menu"
+          aria-expanded={open}
+        >
+          ☰
+        </button>
+
+        <div className="us-header-brand">
+          ULTRA <span>SNEAKERS</span>
+          <small>ADMIN CONTROL CENTER</small>
+        </div>
+
+        <div className="us-admin-indicator">
+          <i /> ADMIN
+        </div>
+      </header>
+
+      {open && (
+        <div
+          className="us-menu-overlay"
+          onClick={() => setOpen(false)}
+        />
+      )}
+
+      {open && (
+        <aside className="us-admin-sidebar">
+          <div className="us-sidebar-top">
+            <div className="us-sidebar-brand">
+              ULTRA <span>SNEAKERS</span>
+            </div>
+
+            <button
+              type="button"
+              className="us-close-menu"
+              onClick={() => setOpen(false)}
+              aria-label="Close menu"
+            >
+              ×
+            </button>
+          </div>
+
+          <div className="us-admin-profile">
+            <div className="us-avatar">US</div>
+            <div className="us-profile-info">
+              <strong>Administrator</strong>
+              <small>{email}</small>
+            </div>
+          </div>
+
+          <div className="us-section-label">
+            MANAGEMENT
+          </div>
+
+          <nav className="us-navigation">
+            {modules.map((item) => {
+              const active = pathname === item.path;
+
+              if (!item.ready) {
+                return (
+                  <div
+                    key={item.name}
+                    className="us-nav-item us-disabled"
+                    aria-disabled="true"
+                  >
+                    <span className="us-nav-icon">
+                      {item.icon}
+                    </span>
+
+                    <span className="us-nav-name">
+                      {item.name}
+                    </span>
+
+                    <small className="us-soon">
+                      SOON
+                    </small>
+                  </div>
+                );
+              }
+
+              return (
+                <Link
+                  key={item.name}
+                  href={item.path}
+                  onClick={() => setOpen(false)}
+                  className={
+                    'us-nav-item ' +
+                    (active ? 'us-nav-active' : '')
+                  }
+                >
+                  <span className="us-nav-icon">
+                    {item.icon}
+                  </span>
+
+                  <span className="us-nav-name">
+                    {item.name}
+                  </span>
+
+                  <span>›</span>
+                </Link>
+              );
+            })}
+          </nav>
+
+          <div className="us-sidebar-bottom">
+            {error && (
+              <p className="us-menu-error">
+                {error}
+              </p>
+            )}
+
+            <button
+              type="button"
+              className="us-logout"
+              onClick={logout}
+            >
+              ↪ Logout
+            </button>
+
+            <small>
+              ULTRA SNEAKERS © 2026
+            </small>
+
+            <small>
+              Admin Control Center v1.0
+            </small>
+          </div>
+        </aside>
+      )}
+
+      <style jsx global>{`
+        .us-admin-header,
+        .us-admin-sidebar,
+        .us-admin-sidebar *,
+        .us-admin-header * {
+          box-sizing: border-box;
+        }
+
+        .us-admin-header {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 12px;
+          padding: 14px 16px;
+          background: #111114;
+          border-bottom: 1px solid #303036;
+          color: #ffffff;
+          position: sticky;
+          top: 0;
+          z-index: 1000;
+          font-family: Arial, sans-serif;
+        }
+
+        .us-menu-toggle {
+          background: #242429;
+          color: white;
+          border: 1px solid #38383e;
+          border-radius: 10px;
+          width: 44px;
+          height: 44px;
+          padding: 0;
+          flex-shrink: 0;
+          font-size: 24px;
+          cursor: pointer;
+        }
+
+        .us-header-brand {
+          font-size: 19px;
+          font-weight: 900;
+          letter-spacing: 1px;
+          flex: 1;
+        }
+
+        .us-header-brand span,
+        .us-sidebar-brand span {
+          color: #ef2348;
+        }
+
+        .us-header-brand small {
+          display: block;
+          color: #929299;
+          font-size: 9px;
+          letter-spacing: 1.5px;
+          margin-top: 5px;
+        }
+
+        .us-admin-indicator {
+          font-size: 10px;
+          color: #b7b7bf;
+          display: flex;
+          align-items: center;
+          gap: 5px;
+        }
+
+        .us-admin-indicator i {
+          width: 7px;
+          height: 7px;
+          border-radius: 50%;
+          background: #22c55e;
+        }
+
+        .us-menu-overlay {
+          position: fixed;
+          inset: 0;
+          background: rgba(0, 0, 0, 0.72);
+          backdrop-filter: blur(4px);
+          z-index: 9998;
+        }
+
+        .us-admin-sidebar {
+          position: fixed;
+          top: 0;
+          left: 0;
+          bottom: 0;
+          width: 320px;
+          max-width: 88vw;
+          background: #141417;
+          color: #ffffff;
+          border-right: 1px solid #303036;
+          z-index: 9999;
+          display: flex;
+          flex-direction: column;
+          overflow-y: auto;
+          font-family: Arial, sans-serif;
+          padding-top: env(safe-area-inset-top);
+          padding-bottom: env(safe-area-inset-bottom);
+        }
+
+        .us-sidebar-top {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          padding: 24px 18px;
+          border-bottom: 1px solid #303036;
+        }
+
+        .us-sidebar-brand {
+          font-size: 20px;
+          font-weight: 900;
+          letter-spacing: 1px;
+        }
+
+        .us-close-menu {
+          border: none;
+          background: #29292e;
+          color: white;
+          border-radius: 8px;
+          width: 34px;
+          height: 34px;
+          padding: 0;
+          font-size: 26px;
+          cursor: pointer;
+        }
+
+        .us-admin-profile {
+          display: flex;
+          align-items: center;
+          gap: 12px;
+          padding: 22px 18px;
+        }
+
+        .us-avatar {
+          width: 46px;
+          height: 46px;
+          flex-shrink: 0;
+          background: #e6002d;
+          border-radius: 14px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          font-weight: 900;
+          font-size: 18px;
+        }
+
+        .us-profile-info {
+          min-width: 0;
+        }
+
+        .us-profile-info strong {
+          font-size: 15px;
+        }
+
+        .us-profile-info small {
+          display: block;
+          color: #96969e;
+          font-size: 11px;
+          margin-top: 5px;
+          overflow-wrap: anywhere;
+        }
+
+        .us-section-label {
+          color: #818189;
+          font-size: 10px;
+          letter-spacing: 2px;
+          padding: 10px 20px;
+        }
+
+        .us-navigation {
+          display: flex;
+          flex-direction: column;
+          gap: 5px;
+          padding: 8px 12px;
+        }
+
+        .us-nav-item {
+          display: flex;
+          align-items: center;
+          gap: 13px;
+          min-height: 48px;
+          padding: 12px;
+          color: #e1e1e5;
+          border-radius: 9px;
+          text-decoration: none;
+          font-size: 14px;
+          border: 1px solid transparent;
+        }
+
+        .us-nav-item:hover {
+          background: #242429;
+        }
+
+        .us-nav-active {
+          background: #32131d;
+          border-color: #692033;
+          color: #ff365e;
+          font-weight: 700;
+        }
+
+        .us-nav-icon {
+          font-size: 19px;
+          width: 24px;
+          text-align: center;
+          flex-shrink: 0;
+        }
+
+        .us-nav-name {
+          flex: 1;
+        }
+
+        .us-disabled {
+          color: #96969e;
+          cursor: default;
+        }
+
+        .us-soon {
+          font-size: 8px;
+          color: #aaaab1;
+          background: #29292f;
+          padding: 5px 7px;
+          border-radius: 5px;
+          letter-spacing: 1px;
+        }
+
+        .us-sidebar-bottom {
+          margin-top: auto;
+          padding: 20px;
+          border-top: 1px solid #303036;
+        }
+
+        .us-logout {
+          width: 100%;
+          padding: 13px;
+          border-radius: 9px;
+          border: 1px solid #692033;
+          background: #32131d;
+          color: #ff365e;
+          font-size: 15px;
+          font-weight: 700;
+          cursor: pointer;
+          margin-bottom: 18px;
+        }
+
+        .us-sidebar-bottom small {
+          display: block;
+          text-align: center;
+          color: #777780;
+          font-size: 10px;
+          margin-top: 5px;
+        }
+
+        .us-menu-error {
+          color: #ff365e;
+          font-size: 12px;
+        }
+
+        @media (max-width: 400px) {
+          .us-header-brand {
+            font-size: 16px;
+          }
+
+          .us-admin-indicator {
+            display: none;
+          }
+        }
+      `}</style>
+    </>
+  );
+}
