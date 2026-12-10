@@ -1,4 +1,6 @@
+
 import './style.css';
+import AdminMenu from './AdminMenu';
 
 export const metadata = {
   title: 'ULTRA SNEAKERS | Admin',
@@ -8,7 +10,10 @@ export const metadata = {
 export default function RootLayout({ children }) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <body>
+        <AdminMenu />
+        {children}
+      </body>
     </html>
   );
 }
