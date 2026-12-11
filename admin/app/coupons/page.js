@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { createClient } from '@supabase/supabase-js';
-const db = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
+const db = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY);
 const blank = {code:'',title:'',description:'',discount_type:'fixed',discount_cents:2500,discount_percent:null,members_only:true,vip_only:false,first_order_only:false,active:false,minimum_order_cents:0,maximum_discount_cents:null,usage_limit:null,usage_limit_per_customer:null,starts_at:null,expires_at:null,product_restricted:false};
 const money = n => (Number(n||0)/100).toLocaleString('en-US',{style:'currency',currency:'USD'});
 export default function Coupons(){
@@ -35,3 +35,4 @@ export default function Coupons(){
  {rows.filter(c=>(c.code+' '+(c.title||'')).toLowerCase().includes(query.toLowerCase())&&(filter==='all'||c.active===(filter==='active'))).map(c=>{const u=usage.find(x=>x.coupon_id===c.id)||{};return <div className="panel" key={c.id}><small>{c.active?'ACTIVE':'INACTIVE'}</small><h2>{c.code}</h2><h2 className="red">{c.discount_type==='fixed'?money(c.discount_cents)+' OFF':c.discount_type==='percentage'?c.discount_percent+'% OFF':'FREE SHIPPING'}</h2><p>{c.title}</p><p>{[c.members_only&&'Members',c.vip_only&&'VIP',c.first_order_only&&'First order',c.product_restricted&&'Selected products'].filter(Boolean).join(' · ')||'All customers'}</p><small>Reserved: {u.reserved_uses||0} · Redeemed: {u.redeemed_uses||0} · Limit: {c.usage_limit??'Unlimited'} · Expires: {c.expires_at||'Never'}</small><div><button disabled={busy} onClick={()=>edit(c)}>Edit Coupon</button><button disabled={busy||!c.active} onClick={()=>disable(c)}>Deactivate</button><button disabled title="Activation locked during testing">Activate</button><button onClick={async()=>{try{await navigator.clipboard.writeText(c.code)}catch(e){E('Copy failed. Select the coupon code manually.')}}}>Copy Code</button></div></div>})}
  <h2>Redemption History</h2><small>Latest 100 records, including TEST orders. Summary totals exclude TEST orders.</small><div className="panel scroll">{history.length===0?'No coupon redemptions yet.':<table><thead><tr>{['Code','Status','Discount','Mode','Date','Order ID'].map(x=><th key={x}>{x}</th>)}</tr></thead><tbody>{history.map(h=><tr key={h.id}><td>{h.coupon_code}</td><td>{h.status}</td><td>{money(h.discount_cents)}</td><td>{h.is_test?'TEST':'LIVE'}</td><td>{new Date(h.created_at).toLocaleString()}</td><td>{h.order_id}</td></tr>)}</tbody></table>}</div></main>
 }
+
