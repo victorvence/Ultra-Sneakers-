@@ -1,0 +1,541 @@
+import 'react-native-url-polyfill/auto';
+import React,{useEffect,useState,useMemo,useRef} from 'react';
+import {ActivityIndicator,Alert,AppState,Image,KeyboardAvoidingView,Platform,Pressable,RefreshControl,ScrollView,StyleSheet,Text,TextInput,View,useWindowDimensions} from 'react-native';
+import {SafeAreaProvider,SafeAreaView} from 'react-native-safe-area-context';
+import {StatusBar} from 'expo-status-bar';
+import {Ionicons} from '@expo/vector-icons';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import {createClient} from '@supabase/supabase-js';
+import * as Crypto from 'expo-crypto';
+
+const URL=process.env.EXPO_PUBLIC_SUPABASE_URL;
+const KEY=process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY||process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
+const configured=!!URL&&!!KEY;
+const db=configured?createClient(URL,KEY,{auth:{storage:AsyncStorage,persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}}):null;
+const COLORS={bg:'#0c0d10',card:'#181a1f',line:'#303239',text:'#f6f6f7',muted:'#a5a6ae',red:'#dc2643',green:'#71d69c',amber:'#f3be70'};
+const CASH=n=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(Number(n||0)/100);
+const STORAGE='ultra-mobile-cart-v1';
+const FAVS='ultra-mobile-favorites-v1';
+const imageURLs=p=>Array.isArray(p?.image_urls)?p.image_urls.filter(u=>typeof u==='string'&&u.startsWith('https://')):[];
+const firstImage=p=>imageURLs(p)[0];
+const unique=items=>[...new Set(items.filter(x=>typeof x==='string'&&x.trim()))];
+const cartKey=(variantId,kind)=>variantId+':'+kind;
+async function allRows(makeQuery){
+ const result=[];
+ for(let from=0;;from+=500){
+  const {data,error}=await makeQuery().range(from,from+499);
+  if(error)throw error;
+  result.push(...(data||[]));
+  if(!data||data.length<500)return result;
+ }
+}
+function Icon({name,size=21,color=COLORS.text}){return <Ionicons name={name} size={size} color={color}/>;}
+function Action({label,onPress,disabled=false,secondary=false,icon}){
+ return <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress} style={[s.action,secondary&&s.actionSecondary,disabled&&s.disabled]}>{icon&&<Icon name={icon} size={19}/>}<Text style={s.actionLabel}>{label}</Text></Pressable>;
+}
+function Chip({label,active,onPress,disabled=false}){
+ return <Pressable accessibilityRole="button" accessibilityState={{selected:active,disabled}} disabled={disabled} onPress={onPress} style={[s.chip,active&&s.chipActive,disabled&&s.disabled]}><Text style={[s.chipText,active&&s.chipActiveText]}>{label}</Text></Pressable>;
+}
+function ProductImage({uri,style}){
+ const [failed,fail]=useState(false);
+ useEffect(()=>fail(false),[uri]);
+ return uri&&!failed?<Image source={{uri}} style={style} resizeMode="contain" onError={()=>fail(true)}/>:<View style={[style,s.noImage]}><Icon name="image-outline" size={30} color={COLORS.muted}/><Text style={s.small}>Photo unavailable</Text></View>;
+}
+function Empty({icon,title,description,button,onPress}){
+ return <View style={s.empty}><Icon name={icon} size={42} color={COLORS.muted}/><Text style={s.h2}>{title}</Text><Text style={[s.muted,{textAlign:'center'}]}>{description}</Text>{button&&<Action label={button} onPress={onPress}/>}</View>;
+}
+// MOBILE V2 — checkout UI. Only the server decides prices, stock, discounts and order status.
+const CHECKOUT_ATTEMPT='ultra-mobile-checkout-attempt-v2';
+const EMPTY_ADDRESS={name:'',phone:'',line1:'',line2:'',city:'',state:'',postal_code:'',country:'United States'};
+const checkoutMoney=(n,currency='USD')=>{
+ try{return new Intl.NumberFormat('en-US',{style:'currency',currency}).format(Number(n)/100);}
+ catch{return currency+' '+(Number(n)/100).toFixed(2);}
+};
+const deliveryDate=value=>{
+ if(!value)return '';
+ const d=new Date(value);
+ return Number.isNaN(d.getTime())?'':d.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'});
+};
+const checkoutSource=Platform.OS==='ios'?'ios':Platform.OS==='android'?'android':'website';
+const checkoutItems=rows=>rows.map(l=>({variant_id:l.variantId,quantity:l.quantity,fulfillment_type:l.kind})).sort((a,b)=>(a.variant_id+':'+a.fulfillment_type).localeCompare(b.variant_id+':'+b.fulfillment_type));
+const checkoutError=e=>String(e?.message||'Unable to complete this action. Please try again.').slice(0,300);
+const couponValue=v=>v.trim().toUpperCase()||null;
+const validQuote=q=>!!q&&typeof q.quote_key==='string'&&/^[0-9a-f]{32}$/.test(q.quote_key)&&Array.isArray(q.items)&&q.items.length>0&&['subtotal_cents','shipping_cents','discount_cents','tax_cents','total_cents'].every(k=>Number.isSafeInteger(q[k])&&q[k]>=0);
+const validReceipt=o=>!!o&&typeof o.id==='string'&&o.is_test===false&&Number.isSafeInteger(o.total_cents)&&o.total_cents>=0;
+
+function CheckoutField({label,value,onChange,placeholder,keyboardType='default',autoCapitalize='words',maxLength=120,autoComplete,disabled=false}){
+ return <View style={s.formField}>
+  <Text style={s.label}>{label}</Text>
+  <TextInput accessibilityLabel={label} style={[s.input,disabled&&s.fieldDisabled]} value={value} onChangeText={onChange} placeholder={placeholder} placeholderTextColor={COLORS.muted} keyboardType={keyboardType} autoCapitalize={autoCapitalize} autoComplete={autoComplete} maxLength={maxLength} editable={!disabled} autoCorrect={false}/>
+ </View>;
+}
+function MoneyRow({label,value,currency='USD',discount=false,total=false}){
+ return <View style={s.sectionRow}><Text style={total?s.h2:s.muted}>{label}</Text><Text style={[total?s.detailPrice:s.moneyValue,discount&&value>0&&{color:COLORS.green}]}>{discount&&value>0?'−':''}{checkoutMoney(value,currency)}</Text></View>;
+}
+function CheckoutScreen({session,cart,config,configBusy,configError,refreshConfig,goBack,goOrders,onPlaced,onSubmitBusy}){
+ const uid=session?.user?.id;
+ const retryKey=uid?CHECKOUT_ATTEMPT+':'+URL+':'+uid:null;
+ const [form,setForm]=useState({...EMPTY_ADDRESS});
+ const [coupon,setCoupon]=useState('');
+ const [method,setMethod]=useState('');
+ const [quote,setQuote]=useState(null);
+ const [reviewBusy,setReviewBusy]=useState(false);
+ const [submitBusy,setSubmitBusy]=useState(false);
+ const [message,setMessage]=useState('');
+ const [receipt,setReceipt]=useState(null);
+ const [receiptCurrency,setReceiptCurrency]=useState('USD');
+ const [pending,setPending]=useState(null);
+ const [retryReady,setRetryReady]=useState(false);
+ const [retryError,setRetryError]=useState('');
+ const alive=useRef(true),reviewLock=useRef(false),submitLock=useRef(false),reviewRun=useRef(0);
+ const methods=Array.isArray(config?.payment_methods)?config.payment_methods.filter(m=>typeof m?.code==='string'&&typeof m?.name==='string'):[];
+ const selectedMethod=methods.find(m=>m.code===method);
+ const items=useMemo(()=>checkoutItems(cart),[cart]);
+ const currentCartKey=JSON.stringify(items);
+ const formDisabled=reviewBusy||submitBusy;
+
+ function normalizeAttempt(raw){
+  if(!raw)return null;
+  const a=JSON.parse(raw);
+  if(!a||typeof a.requestId!=='string'||!/^[0-9a-f-]{36}$/i.test(a.requestId)||typeof a.fingerprint!=='string'||!/^[0-9a-f]{64}$/.test(a.fingerprint)||typeof a.quoteKey!=='string'||!/^[0-9a-f]{32}$/.test(a.quoteKey)||typeof a.method!=='string')throw new Error('Retry information is unavailable. Check My Orders before starting a new purchase.');
+  return a;
+ }
+ async function readRetry(){
+  if(!retryKey)return;
+  setRetryReady(false);setRetryError('');
+  try{
+   const a=normalizeAttempt(await AsyncStorage.getItem(retryKey));
+   if(!alive.current)return;
+   setPending(a);
+   if(a)setMethod(a.method);
+   setRetryReady(true);
+  }catch(e){if(alive.current)setRetryError(checkoutError(e));}
+ }
+ useEffect(()=>{
+  alive.current=true;
+  readRetry();
+  return()=>{alive.current=false;reviewRun.current++;};
+ },[retryKey]);
+
+ useEffect(()=>{
+  if(!method&&!pending&&retryReady&&methods.length===1)setMethod(methods[0].code);
+ },[config,method,pending,retryReady]);
+
+ useEffect(()=>{
+  setQuote(null);
+  reviewRun.current++;
+ },[currentCartKey]);
+
+ function invalidate(){setQuote(null);setMessage('');reviewRun.current++;}
+ function edit(key,value){
+  if(formDisabled)return;
+  setForm(old=>({...old,[key]:value}));invalidate();
+ }
+ function chooseMethod(value){
+  if(formDisabled)return;
+  setMethod(value);invalidate();
+ }
+ function editCoupon(value){
+  if(formDisabled)return;
+  setCoupon(value.toUpperCase());invalidate();
+ }
+ function detailsPayload(quoteKey,allowPrevious=false){
+  if(!uid||!session?.user?.email)throw new Error('Sign in with your verified email to continue.');
+  if(items.length<1||items.length>50||items.reduce((sum,l)=>sum+l.quantity,0)>100||items.some(l=>!Number.isSafeInteger(l.quantity)||l.quantity<1||l.quantity>99))throw new Error('Adjust your bag to 1–50 item lines and at most 100 units.');
+  const f=Object.fromEntries(Object.entries(form).map(([k,v])=>[k,v.trim()]));
+  if(!f.name||f.phone.length<5)throw new Error('Enter your full name and phone number.');
+  if(!f.line1||!f.city||!f.country)throw new Error('Complete your shipping address.');
+  if(['US','USA','UNITED STATES','UNITED STATES OF AMERICA'].includes(f.country.toUpperCase())&&(!f.state||!f.postal_code))throw new Error('State and ZIP code are required for US delivery.');
+  if(!method||(!allowPrevious&&!selectedMethod))throw new Error('Select an available payment method.');
+  const code=couponValue(coupon);
+  if(code&&!/^[A-Z0-9_-]{3,40}$/.test(code))throw new Error('Enter a valid coupon code.');
+  return {
+   p_items:items,
+   p_customer_name:f.name,
+   p_customer_phone:f.phone,
+   p_shipping_address:{line1:f.line1,line2:f.line2||null,city:f.city,state:f.state||null,postal_code:f.postal_code||null,country:f.country},
+   p_payment_method:method,
+   p_source:checkoutSource,
+   p_expected_quote_key:quoteKey,
+   p_coupon_code:code
+  };
+ }
+ async function review(){
+  if(reviewLock.current||submitLock.current||!db||!retryReady||pending||!config||config.maintenance_mode)return;
+  let payload;
+  try{payload=detailsPayload(null);}catch(e){setMessage(checkoutError(e));return;}
+  reviewLock.current=true;
+  const run=++reviewRun.current;
+  setReviewBusy(true);setMessage('');setQuote(null);
+  try{
+   const {data,error}=await db.rpc('preview_customer_checkout',{p_items:payload.p_items,p_coupon_code:payload.p_coupon_code});
+   if(error)throw error;
+   if(!validQuote(data))throw new Error('The store returned an invalid checkout review.');
+   if(alive.current&&run===reviewRun.current)setQuote({...data,reviewPayload:{...payload,p_expected_quote_key:data.quote_key}});
+  }catch(e){if(alive.current&&run===reviewRun.current)setMessage(checkoutError(e));}
+  finally{reviewLock.current=false;if(alive.current)setReviewBusy(false);}
+ }
+ async function submit(retry=false){
+  if(submitLock.current||reviewLock.current||!db||!retryReady||!uid||receipt)return;
+  if(!retry&&(!quote||!config?.checkout_enabled||config.maintenance_mode||configBusy||pending))return;
+  if(retry&&!pending)return;
+  let payload;
+  try{
+   payload=detailsPayload(retry?pending.quoteKey:quote.quote_key,retry);
+   if(!retry&&JSON.stringify(payload)!==JSON.stringify(quote.reviewPayload))throw new Error('Your information changed. Review the order again.');
+  }catch(e){setMessage(checkoutError(e));return;}
+  submitLock.current=true;onSubmitBusy(true);setSubmitBusy(true);setMessage('');
+  let attempt=null,hadPrevious=false,rpcStarted=false,receivedOrder=false;
+  try{
+   const fingerprint=await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256,JSON.stringify(payload));
+   attempt=normalizeAttempt(await AsyncStorage.getItem(retryKey));
+   hadPrevious=!!attempt;
+   if(attempt){
+    if(attempt.fingerprint!==fingerprint||attempt.quoteKey!==payload.p_expected_quote_key||attempt.method!==payload.p_payment_method)throw new Error('Previous details do not match. Re-enter the same delivery details, coupon, payment method and bag; or check My Orders before discarding the retry ID.');
+   }else{
+    if(retry)throw new Error('No previous request is saved. Check My Orders.');
+    if(!config?.checkout_enabled||config.maintenance_mode)throw new Error('Checkout is not open yet.');
+    attempt={requestId:Crypto.randomUUID(),fingerprint,quoteKey:payload.p_expected_quote_key,method:payload.p_payment_method,currency:quote.currency||config.currency||'USD'};
+    // Persist the retry ID BEFORE the first network submission. No raw address or phone is saved here.
+    await AsyncStorage.setItem(retryKey,JSON.stringify(attempt));
+   }
+   if(!alive.current)return;
+   setPending(attempt);
+   const {data:authData,error:authError}=await db.auth.getSession();
+   if(authError||authData?.session?.user?.id!==uid)throw new Error('Your sign-in changed. Open checkout again.');
+   if(!alive.current)return;
+   rpcStarted=true;
+   const response=await db.rpc('submit_customer_checkout',{...payload,p_request_id:attempt.requestId});
+   if(response.error){
+    const err=response.error;
+    // SQL application errors mean this transaction was rolled back, but an earlier
+    // ambiguous attempt must still be preserved and resolved through My Orders.
+    const rolledBack=typeof err.code==='string'&&(/^(P0001|42501|22[A-Z0-9]{3}|23[A-Z0-9]{3}|40[A-Z0-9]{3})$/).test(err.code);
+    if(!hadPrevious&&rolledBack){
+     await AsyncStorage.removeItem(retryKey);
+     attempt=null;
+     if(alive.current){setPending(null);setQuote(null);}
+    }
+    throw err;
+   }
+   if(!validReceipt(response.data))throw new Error('Order status could not be verified. Check My Orders or retry the same submission.');
+   receivedOrder=true;
+   if(!alive.current)return;
+   setReceipt(response.data);setReceiptCurrency(attempt.currency||config?.currency||'USD');
+   setQuote(null);
+   // Never clear the cart until the server returns an actual LIVE order owned by this account.
+   const bagSaved=await onPlaced(uid);
+   if(bagSaved){
+    await AsyncStorage.removeItem(retryKey);
+    if(alive.current)setPending(null);
+   }else if(alive.current)setMessage('Your order was placed. If the bag reappears after restarting, check My Orders before purchasing again.');
+  }catch(e){
+   if(alive.current){
+    if(attempt)setPending(attempt);
+    setMessage(receivedOrder?'Order placed. Check My Orders before starting another purchase.':checkoutError(e)+(rpcStarted&&attempt?' Check My Orders or retry the exact same order.':''));
+   }
+  }finally{
+   submitLock.current=false;
+   onSubmitBusy(false);
+   if(alive.current)setSubmitBusy(false);
+  }
+ }
+ function discardRetry(){
+  Alert.alert('Discard saved retry ID?','If the previous order was created, a new submission could create another order. Only continue after checking My Orders with the store. This does not cancel an existing order.',[
+   {text:'Keep retry ID',style:'cancel'},
+   {text:'Discard retry ID',style:'destructive',onPress:async()=>{
+    if(submitLock.current||!alive.current)return;
+    try{await AsyncStorage.removeItem(retryKey);if(alive.current){setPending(null);setRetryReady(true);setRetryError('');invalidate();}}
+    catch(e){if(alive.current)setMessage(checkoutError(e));}
+   }}
+  ]);
+ }
+ if(receipt)return <View style={s.checkoutStack}>
+  <View style={[s.summary,s.receiptCard]}>
+   <Icon name="checkmark-circle" size={58} color={COLORS.green}/>
+   <Text style={s.h1}>Order received</Text>
+   <Text style={s.muted}>Your order has been submitted to Ultra Sneakers.</Text>
+   <Text style={s.orderNumber}>{receipt.order_number||receipt.id}</Text>
+   <Text style={s.detailPrice}>{checkoutMoney(receipt.total_cents,receiptCurrency)}</Text>
+   <View style={s.receiptStatus}><Text style={s.label}>{String(receipt.status||'pending').replaceAll('_',' ').toUpperCase()}</Text><Text style={s.label}>{String(receipt.payment_status||'unpaid').toUpperCase()}</Text></View>
+   <Text style={s.muted}>Payment: {receipt.payment_method||'Contact the store'}</Text>
+   {!!deliveryDate(receipt.estimated_delivery_at)&&<Text style={s.muted}>Estimated delivery: {deliveryDate(receipt.estimated_delivery_at)}</Text>}
+   <Text style={s.notice}>No automatic payment was taken. The store will confirm payment and product availability before processing.</Text>
+   <Action label="View My Orders" disabled={submitBusy} onPress={goOrders}/>
+  </View>{!!message&&<Text style={s.notice}>{message}</Text>}
+ </View>;
+ return <View style={s.checkoutStack}>
+  <Pressable onPress={goBack} disabled={submitBusy} style={s.back}><Icon name="chevron-back" size={20}/><Text style={s.muted}>Back to shopping bag</Text></Pressable>
+  <Text style={s.h1}>Checkout</Text>
+  <View style={s.checkoutProgress}><View style={s.progressDot}/><Text style={s.label}>Delivery & payment</Text><View style={s.progressLine}/><Text style={[s.small,quote&&{color:COLORS.green}]}>Review</Text></View>
+  <View style={s.summary}><View style={s.sectionRow}><Text style={s.h2}>Your account</Text><Icon name="shield-checkmark-outline" color={COLORS.green}/></View><Text style={s.muted}>{session?.user?.email}</Text><Text style={s.small}>{cart.reduce((n,l)=>n+l.quantity,0)} item(s) in your bag</Text></View>
+  {configBusy&&!config&&<View style={s.checkoutLoading}><ActivityIndicator color={COLORS.red}/><Text style={s.muted}>Loading store settings…</Text></View>}
+  {!!configError&&<View style={s.summary}><Text style={s.notice}>{configError}</Text><Action secondary label="Reload checkout settings" disabled={configBusy||formDisabled} onPress={refreshConfig}/></View>}
+  {!!config&&config.maintenance_mode&&<Text style={s.notice}>{config.maintenance_message||'The store is under maintenance.'}</Text>}
+  {!!config&&!config.checkout_enabled&&!config.maintenance_mode&&<View style={s.checkoutNotice}><Icon name="lock-closed-outline" size={22} color={COLORS.amber}/><View style={{flex:1}}><Text style={s.label}>Checkout is not open yet</Text><Text style={s.small}>You can review your order and coupon. Placing a real order is disabled by the store.</Text><Pressable disabled={configBusy||formDisabled} onPress={refreshConfig}><Text style={s.retryLink}>Refresh availability</Text></Pressable></View></View>}
+  {!retryReady&&!retryError&&<ActivityIndicator color={COLORS.red}/>}
+  {!!retryError&&<View style={s.summary}><Text style={s.notice}>{retryError}</Text><Action secondary label="Retry loading previous request" onPress={readRetry}/><Action secondary label="Check My Orders" onPress={goOrders}/><Action secondary label="Discard saved retry ID" onPress={discardRetry}/></View>}
+  {!!pending&&<View style={s.summary}><Text style={s.h2}>Previous checkout request</Text><Text style={s.notice}>The outcome of an earlier checkout may be unknown. Check My Orders. To retry safely, use the exact same bag, delivery details, coupon and payment method.</Text><Action secondary label="Check My Orders" disabled={formDisabled} onPress={goOrders}/><Action secondary label="Discard saved retry ID" disabled={formDisabled} onPress={discardRetry}/></View>}
+  <View style={s.summary}>
+   <View style={s.sectionRow}><Text style={s.h2}>Delivery information</Text><Icon name="location-outline" color={COLORS.muted}/></View>
+   <CheckoutField label="Full name" value={form.name} onChange={v=>edit('name',v)} placeholder="First and last name" autoComplete="name" disabled={formDisabled}/>
+   <CheckoutField label="Phone number" value={form.phone} onChange={v=>edit('phone',v)} placeholder="Phone number" keyboardType="phone-pad" autoComplete="tel" maxLength={40} disabled={formDisabled}/>
+   <CheckoutField label="Street address" value={form.line1} onChange={v=>edit('line1',v)} placeholder="Street and house number" maxLength={200} autoComplete="street-address" disabled={formDisabled}/>
+   <CheckoutField label="Apartment / unit (optional)" value={form.line2} onChange={v=>edit('line2',v)} placeholder="Apartment, suite, unit" maxLength={200} disabled={formDisabled}/>
+   <CheckoutField label="City" value={form.city} onChange={v=>edit('city',v)} placeholder="City" disabled={formDisabled}/>
+   <View style={s.formRow}><View style={{flex:1}}><CheckoutField label="State / region" value={form.state} onChange={v=>edit('state',v)} placeholder="State" disabled={formDisabled}/></View><View style={{flex:1}}><CheckoutField label="ZIP / postal code" value={form.postal_code} onChange={v=>edit('postal_code',v)} placeholder="ZIP code" autoComplete="postal-code" maxLength={30} disabled={formDisabled}/></View></View>
+   <CheckoutField label="Country" value={form.country} onChange={v=>edit('country',v)} placeholder="Country" maxLength={100} disabled={formDisabled}/>
+  </View>
+  <View style={s.summary}>
+   <View style={s.sectionRow}><Text style={s.h2}>Payment method</Text><Icon name="wallet-outline" color={COLORS.muted}/></View>
+   {methods.length===0&&<Text style={s.muted}>{configBusy?'Loading payment methods…':'No payment methods available.'}</Text>}
+   {methods.map(m=><Pressable key={m.code} accessibilityRole="radio" accessibilityState={{checked:method===m.code,disabled:formDisabled}} disabled={formDisabled} onPress={()=>chooseMethod(m.code)} style={[s.paymentOption,method===m.code&&s.paymentSelected]}><Icon name={method===m.code?'radio-button-on':'radio-button-off'} color={method===m.code?COLORS.red:COLORS.muted}/><Text style={[s.label,{flex:1,marginTop:0}]}>{m.name}</Text></Pressable>)}
+   {!!pending&&method===pending.method&&!selectedMethod&&<Text style={s.notice}>Previously selected payment method: {pending.method} (no longer available for new orders).</Text>}
+   <Text style={s.small}>Payment is manual. No card number or automatic payment is collected here.</Text>
+  </View>
+  <View style={s.summary}>
+   <View style={s.sectionRow}><Text style={s.h2}>Discount code</Text><Icon name="pricetag-outline" color={COLORS.muted}/></View>
+   <CheckoutField label="Coupon (optional)" value={coupon} onChange={editCoupon} placeholder="Enter coupon code" autoCapitalize="characters" maxLength={40} disabled={formDisabled}/>
+   {!!coupon.trim()&&<Pressable onPress={()=>editCoupon('')} disabled={formDisabled}><Text style={s.retryLink}>Remove coupon</Text></Pressable>}
+   <Text style={s.small}>Eligibility and discounts are validated by the store during review.</Text>
+  </View>
+  {!!message&&<Text accessibilityLiveRegion="polite" style={s.notice}>{message}</Text>}
+  {!!pending?<Action label={submitBusy?'Checking previous order…':'Retry previous submission'} disabled={formDisabled||!retryReady} icon="refresh-outline" onPress={()=>submit(true)}/>:<Action label={reviewBusy?'Calculating…':'Review order'} disabled={formDisabled||!config||configBusy||config.maintenance_mode||!retryReady||!cart.length} icon="receipt-outline" onPress={review}/>}
+  {!!quote&&<View style={[s.summary,s.reviewCard]}>
+   <View style={s.sectionRow}><Text style={s.h2}>Order review</Text><Icon name="checkmark-circle-outline" color={COLORS.green}/></View>
+   {quote.items.map((l,i)=><View style={s.reviewItem} key={l.variant_id+':'+l.fulfillment_type+':'+i}><View style={{flex:1,gap:3}}><Text style={s.productName}>{l.product_name}</Text><Text style={s.small}>{[l.gender,l.color,l.size_label?'Size '+l.size_label:null].filter(Boolean).join(' · ')}</Text><Text style={[s.small,{color:l.fulfillment_type==='preorder'?COLORS.amber:COLORS.green}]}>{l.quantity} × {l.fulfillment_type==='preorder'?'Pre-order':'In stock'}</Text></View><Text style={s.moneyValue}>{checkoutMoney(l.unit_price_cents*l.quantity,quote.currency)}</Text></View>)}
+   <View style={s.checkoutDivider}/>
+   <MoneyRow label="Subtotal" value={quote.subtotal_cents} currency={quote.currency}/>
+   <MoneyRow label="Shipping" value={quote.shipping_cents} currency={quote.currency}/>
+   <MoneyRow label={quote.coupon_code?'Discount · '+quote.coupon_code:'Discount'} discount value={quote.discount_cents} currency={quote.currency}/>
+   <MoneyRow label="Additional tax" value={quote.tax_cents} currency={quote.currency}/>
+   <View style={s.checkoutDivider}/>
+   <MoneyRow label="Total" total value={quote.total_cents} currency={quote.currency}/>
+   <View style={s.checkoutDivider}/>
+   <Text style={s.label}>Deliver to</Text>
+   <Text style={s.muted}>{quote.reviewPayload.p_customer_name} · {quote.reviewPayload.p_customer_phone}</Text>
+   <Text style={s.muted}>{Object.values(quote.reviewPayload.p_shipping_address).filter(Boolean).join(', ')}</Text>
+   <Text style={s.label}>Payment: {selectedMethod?.name||method}</Text>
+   {!!deliveryDate(quote.estimated_delivery_at)&&<Text style={s.muted}>Estimated delivery: {deliveryDate(quote.estimated_delivery_at)} ({quote.delivery_days} days)</Text>}
+   <Text style={s.small}>Prices and availability are verified again when you place the order. Stock is confirmed by the store after submission.</Text>
+   <Action label={submitBusy?'Submitting order…':config?.checkout_enabled?'Place order · '+checkoutMoney(quote.total_cents,quote.currency):'Checkout not open yet'} icon={config?.checkout_enabled?'bag-check-outline':'lock-closed-outline'} disabled={formDisabled||configBusy||!config?.checkout_enabled||config.maintenance_mode||!selectedMethod||!!pending||!retryReady} onPress={()=>submit(false)}/>
+  </View>}
+ </View>;
+}
+
+function Store(){
+ const {width}=useWindowDimensions();
+ const [tab,setTab]=useState('home'),[products,setProducts]=useState([]),[variants,setVariants]=useState([]),[busy,setBusy]=useState(true),[catalogReady,setCatalogReady]=useState(false),[error,setError]=useState('');
+ const [search,setSearch]=useState(''),[brand,setBrand]=useState('All'),[favorites,setFavorites]=useState([]),[cart,setCart]=useState([]),[hydrated,setHydrated]=useState(false);
+ const [selectedProduct,setSelectedProduct]=useState(null),[photo,setPhoto]=useState(0),[gender,setGender]=useState(''),[color,setColor]=useState(''),[variantId,setVariantId]=useState(''),[fulfillment,setFulfillment]=useState('stock'),[quantity,setQuantity]=useState(1),[detailMsg,setDetailMsg]=useState('');
+ const [session,setSession]=useState(null),[authReady,setAuthReady]=useState(!db),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[register,setRegister]=useState(false),[authBusy,setAuthBusy]=useState(false),[authMsg,setAuthMsg]=useState('');
+ const [orders,setOrders]=useState([]),[orderLoading,setOrderLoading]=useState(false),[orderError,setOrderError]=useState('');
+ const [checkoutConfig,setCheckoutConfig]=useState(null),[configBusy,setConfigBusy]=useState(!!db),[configError,setConfigError]=useState('');
+ const loadSequence=useRef(0),configSequence=useRef(0),mounted=useRef(true),scroll=useRef(null);
+ const checkoutRedirect=useRef(false),navigationLock=useRef(false),currentUserRef=useRef(null);
+ const productMap=useMemo(()=>new Map(products.map(p=>[p.id,p])),[products]);
+ const variantMap=useMemo(()=>new Map(variants.map(v=>[v.id,v])),[variants]);
+ const variantsByProduct=useMemo(()=>{const m=new Map();for(const v of variants){if(!m.has(v.product_id))m.set(v.product_id,[]);m.get(v.product_id).push(v);}return m;},[variants]);
+ const brands=useMemo(()=>['All',...unique(products.map(p=>p.brand)).sort()],[products]);
+ const catalog=useMemo(()=>products.filter(p=>(brand==='All'||p.brand===brand)&&[p.name,p.brand,p.model].some(x=>String(x||'').toLowerCase().includes(search.trim().toLowerCase()))),[products,brand,search]);
+ const count=cart.reduce((n,l)=>n+l.quantity,0);
+ const detail=productMap.get(selectedProduct);
+ const options=variantsByProduct.get(selectedProduct)||[];
+ const genderOptions=unique(options.map(v=>v.gender));
+ const colorOptions=unique(options.filter(v=>!gender||v.gender===gender).map(v=>v.color));
+ const sizeOptions=options.filter(v=>(!gender||v.gender===gender)&&(!color||v.color===color)).sort((a,b)=>String(a.size_label).localeCompare(String(b.size_label),'en',{numeric:true}));
+ const chosen=variantMap.get(variantId);
+ const cartRows=cart.map(l=>({ ...l,p:productMap.get(l.productId),v:variantMap.get(l.variantId) }));
+ const validRow=l=>!!l.p&&!!l.v&&l.v.product_id===l.productId&&(l.kind==='preorder'?l.v.allow_preorder:l.quantity<=l.v.stock);
+ const subtotal=cartRows.reduce((n,l)=>n+(l.p?l.p.price_cents*l.quantity:0),0);
+
+ async function loadCheckoutConfig(){
+  if(!db){setConfigBusy(false);setConfigError('Store connection is not configured.');return;}
+  const run=++configSequence.current;
+  setConfigBusy(true);setConfigError('');
+  try{
+   const {data,error}=await db.rpc('get_customer_checkout_config');
+   if(error)throw error;
+   if(!data||typeof data.checkout_enabled!=='boolean'||typeof data.maintenance_mode!=='boolean'||!Array.isArray(data.payment_methods))throw new Error('Invalid store checkout configuration.');
+   if(mounted.current&&run===configSequence.current)setCheckoutConfig(data);
+  }catch(e){if(mounted.current&&run===configSequence.current){setCheckoutConfig(null);setConfigError(checkoutError(e));}}
+  finally{if(mounted.current&&run===configSequence.current)setConfigBusy(false);}
+ }
+ async function loadCatalog(){
+  if(!db){setBusy(false);setError('Store connection is not configured.');return;}
+  const run=++loadSequence.current;
+  setBusy(true);setError('');
+  try{
+   const [p,v]=await Promise.all([
+    allRows(()=>db.from('products').select('id,name,brand,model,active,price_cents,image_urls,shipping_included,shipping_cost_cents').eq('active',true).order('name').order('id')),
+    allRows(()=>db.from('product_variants').select('id,product_id,gender,color,size_label,stock,allow_preorder,preorder_delivery_days').order('id'))
+   ]);
+   if(!mounted.current||run!==loadSequence.current)return;
+   const activeIds=new Set(p.map(row=>row.id));
+   setProducts(p);setVariants(v.filter(row=>activeIds.has(row.product_id)));setCatalogReady(true);
+  }catch(e){if(mounted.current&&run===loadSequence.current)setError(e.message||'Unable to load the catalog.');}
+  finally{if(mounted.current&&run===loadSequence.current)setBusy(false);}
+ }
+ useEffect(()=>{
+  mounted.current=true;let keep=true;
+  Promise.all([AsyncStorage.getItem(STORAGE),AsyncStorage.getItem(FAVS)]).then(([a,b])=>{
+   if(!keep)return;
+   try{const rows=JSON.parse(a||'[]');if(Array.isArray(rows))setCart(rows.filter(x=>x&&typeof x.productId==='string'&&typeof x.variantId==='string'&&['stock','preorder'].includes(x.kind)&&Number.isSafeInteger(x.quantity)&&x.quantity>0));}catch{}
+   try{const rows=JSON.parse(b||'[]');if(Array.isArray(rows))setFavorites(rows.filter(x=>typeof x==='string'));}catch{}
+  }).catch(()=>{}).finally(()=>{if(keep)setHydrated(true);});
+  loadCatalog();loadCheckoutConfig();
+  return()=>{keep=false;mounted.current=false;loadSequence.current++;configSequence.current++;};
+ },[]);
+ useEffect(()=>{if(hydrated)AsyncStorage.setItem(STORAGE,JSON.stringify(cart)).catch(()=>{});},[cart,hydrated]);
+ useEffect(()=>{if(hydrated)AsyncStorage.setItem(FAVS,JSON.stringify(favorites)).catch(()=>{});},[favorites,hydrated]);
+ useEffect(()=>{
+  if(!db)return;
+  let keep=true;
+  db.auth.getSession().then(({data,error})=>{if(keep){currentUserRef.current=data?.session?.user?.id||null;setSession(data?.session||null);if(error)setAuthMsg(error.message);setAuthReady(true);}}).catch(e=>{if(keep){setAuthReady(true);setAuthMsg(e.message);}});
+  const {data:{subscription}}=db.auth.onAuthStateChange((_event,next)=>{if(keep){currentUserRef.current=next?.user?.id||null;setSession(next);setAuthReady(true);}});
+  if(AppState.currentState==='active')db.auth.startAutoRefresh();
+  const listener=AppState.addEventListener('change',state=>{if(state==='active'){db.auth.startAutoRefresh();loadCheckoutConfig();}else db.auth.stopAutoRefresh();});
+  return()=>{keep=false;subscription.unsubscribe();listener.remove();db.auth.stopAutoRefresh();};
+ },[]);
+ useEffect(()=>{
+  let keep=true;setOrders([]);setOrderError('');
+  if(!db||!session?.user?.id||tab!=='account'){setOrderLoading(false);return;}
+  setOrderLoading(true);
+  db.from('orders').select('id,order_number,created_at,status,payment_status,total_cents,shipping_carrier,tracking_number,estimated_delivery_at').eq('customer_id',session.user.id).eq('is_test',false).order('created_at',{ascending:false}).limit(50)
+   .then(({data,error})=>{if(keep){if(error)setOrderError(error.message);else setOrders(data||[]);}})
+   .catch(e=>{if(keep)setOrderError(e.message);}).finally(()=>{if(keep)setOrderLoading(false);});
+  return()=>{keep=false;};
+ },[session?.user?.id,tab]);
+ useEffect(()=>{
+  if(tab==='checkout')loadCheckoutConfig();
+ },[tab]);
+ useEffect(()=>{
+  if(tab==='account'&&session?.user?.id&&checkoutRedirect.current)navigate('checkout');
+ },[tab,session?.user?.id]);
+ function navigate(next,preserveCheckoutIntent=false){
+  if(navigationLock.current)return;
+  if(!preserveCheckoutIntent)checkoutRedirect.current=false;
+  setSelectedProduct(null);setTab(next);scroll.current?.scrollTo({y:0,animated:false});
+ }
+ function openCheckout(){
+  if(!authReady||!hydrated||navigationLock.current)return;
+  if(!session?.user?.id){checkoutRedirect.current=true;navigate('account',true);return;}
+  navigate('checkout');
+ }
+ function setCheckoutNavigationBusy(value){navigationLock.current=value;}
+ async function finishCheckout(uid){
+  if(!mounted.current||currentUserRef.current!==uid)return false;
+  setCart([]);
+  try{await AsyncStorage.setItem(STORAGE,'[]');return true;}
+  catch{return false;}
+ }
+ function openProduct(p){
+  const rows=variantsByProduct.get(p.id)||[],g=unique(rows.map(v=>v.gender))[0]||'',c=unique(rows.filter(v=>!g||v.gender===g).map(v=>v.color))[0]||'';
+  setSelectedProduct(p.id);setPhoto(0);setGender(g);setColor(c);setVariantId('');setQuantity(1);setFulfillment('stock');setDetailMsg('');scroll.current?.scrollTo({y:0,animated:false});
+ }
+ function changeGender(g){setGender(g);setColor(unique(options.filter(v=>v.gender===g).map(v=>v.color))[0]||'');setVariantId('');setQuantity(1);setDetailMsg('');}
+ function changeColor(c){setColor(c);setVariantId('');setQuantity(1);setDetailMsg('');}
+ function chooseVariant(v){setVariantId(v.id);setFulfillment(v.stock>0?'stock':'preorder');setQuantity(1);setDetailMsg('');}
+ function favorite(id){setFavorites(old=>old.includes(id)?old.filter(x=>x!==id):[...old,id]);}
+ function available(v,kind,existing=0){if(!v)return 0;if(kind==='preorder')return v.allow_preorder?Math.max(0,99-existing):0;return Math.max(0,Math.min(99,Number(v.stock)||0)-existing);}
+ function addToCart(){
+  if(!detail||!chosen||chosen.product_id!==detail.id||!catalogReady||!hydrated)return setDetailMsg('Select an available size first.');
+  const key=cartKey(chosen.id,fulfillment),existing=cart.find(l=>l.id===key)?.quantity||0;
+  if(quantity>available(chosen,fulfillment,existing))return setDetailMsg('This quantity is not available. Select a smaller quantity.');
+  setCart(rows=>{const old=rows.find(l=>l.id===key);return old?rows.map(l=>l.id===key?{...l,quantity:l.quantity+quantity}:l):[...rows,{id:key,productId:detail.id,variantId:chosen.id,kind:fulfillment,quantity}];});
+  setDetailMsg('Added to your bag.');
+ }
+ function updateLine(l,delta){
+  if(delta<0&&l.quantity===1){setCart(old=>old.filter(x=>x.id!==l.id));return;}
+  if(delta>0&&(available(l.v,l.kind,l.quantity)<1||!l.p))return;
+  setCart(old=>old.map(x=>x.id===l.id?{...x,quantity:x.quantity+delta}:x));
+ }
+ async function authenticate(){
+  if(!db||authBusy)return;
+  const mail=email.trim();
+  if(!mail||!password){setAuthMsg('Enter your email and password.');return;}
+  if(register&&checkoutConfig?.customer_registration_enabled!==true){setAuthMsg('Customer registration is not available right now.');return;}
+  if(register&&password.length<8){setAuthMsg('Use a password with at least 8 characters.');return;}
+  setAuthBusy(true);setAuthMsg('');
+  try{
+   const response=register?await db.auth.signUp({email:mail,password}):await db.auth.signInWithPassword({email:mail,password});
+   if(response.error)throw response.error;
+   setPassword('');
+   if(register&&!response.data.session)setAuthMsg('Check your email to confirm your account, then sign in.');
+  }catch(e){setAuthMsg(e.message||'Unable to sign in.');}
+  finally{setAuthBusy(false);}
+ }
+ async function signOut(){setAuthBusy(true);setAuthMsg('');try{const {error}=await db.auth.signOut();if(error)throw error;currentUserRef.current=null;checkoutRedirect.current=false;setSession(null);setOrders([]);setPassword('');}catch(e){setAuthMsg(e.message);}finally{setAuthBusy(false);}}
+ function ProductCard({p}){
+  const rows=variantsByProduct.get(p.id)||[],hasStock=rows.some(v=>v.stock>0),hasPre=rows.some(v=>v.allow_preorder),w=(Math.min(width,720)-52)/2;
+  return <View style={[s.productCard,{width:w}]}>
+   <Pressable accessibilityRole="button" accessibilityLabel={'View '+p.name} onPress={()=>openProduct(p)} style={s.productPhotoWrap}><ProductImage uri={firstImage(p)} style={s.productPhoto}/></Pressable>
+   <Pressable accessibilityRole="button" accessibilityLabel={favorites.includes(p.id)?'Remove from favorites':'Add to favorites'} style={s.heart} onPress={()=>favorite(p.id)}><Icon name={favorites.includes(p.id)?'heart':'heart-outline'} color={favorites.includes(p.id)?COLORS.red:COLORS.text}/></Pressable>
+   <Pressable onPress={()=>openProduct(p)} style={s.productText}><Text style={s.small} numberOfLines={1}>{p.brand||'Sneakers'}</Text><Text style={s.productName} numberOfLines={2}>{p.name}</Text><Text style={s.price}>{CASH(p.price_cents)}</Text><Text style={[s.availability,{color:hasStock?COLORS.green:hasPre?COLORS.amber:COLORS.muted}]}>{hasStock?'In stock':hasPre?'Pre-order':'Unavailable'}</Text></Pressable>
+  </View>;
+ }
+ function productGrid(rows){return <View style={s.grid}>{rows.map(p=><ProductCard key={p.id} p={p}/>)}</View>;}
+ function counter(value,onMinus,onPlus,canPlus,canMinus=true){return <View style={s.counter}><Pressable accessibilityRole="button" accessibilityLabel="Decrease quantity" onPress={onMinus} disabled={!canMinus} style={[s.counterButton,!canMinus&&s.disabled]}><Icon name="remove" size={19}/></Pressable><Text style={s.counterText}>{value}</Text><Pressable accessibilityRole="button" accessibilityLabel="Increase quantity" onPress={onPlus} disabled={!canPlus} style={[s.counterButton,!canPlus&&s.disabled]}><Icon name="add" size={19}/></Pressable></View>;}
+ const heading=detail?'Product details':({home:'Discover',shop:'Shop sneakers',favorites:'Favorites',bag:'Shopping bag',checkout:'Checkout',account:'My account'}[tab]);
+ return <SafeAreaView style={s.safe} edges={['top','bottom']}><StatusBar style="light"/>
+ <View style={s.header}><Pressable accessibilityRole="button" onPress={()=>navigate('home')}><Text style={s.wordmark}>ULTRA <Text style={s.red}>SNEAKERS</Text></Text><Text style={s.logoSub}>YOUR SNEAKER STORE</Text></Pressable><Pressable accessibilityRole="button" accessibilityLabel={'Shopping bag, '+count+' items'} style={s.headerBag} onPress={()=>navigate('bag')}><Icon name="bag-handle-outline" size={25}/>{count>0&&<View style={s.countBadge}><Text style={s.countBadgeText}>{count>99?'99+':count}</Text></View>}</Pressable></View>
+ <KeyboardAvoidingView style={{flex:1}} behavior={Platform.OS==='ios'?'padding':undefined}>
+ <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" refreshControl={<RefreshControl refreshing={tab==='checkout'?configBusy:busy} onRefresh={tab==='checkout'?loadCheckoutConfig:loadCatalog} tintColor={COLORS.red}/>} contentContainerStyle={s.page}>
+ {detail?<><Pressable onPress={()=>{setSelectedProduct(null);scroll.current?.scrollTo({y:0,animated:false});}} style={s.back}><Icon name="chevron-back" size={20}/><Text style={s.muted}>Back to {tab==='favorites'?'favorites':'collection'}</Text></Pressable>
+ <View style={s.detailPhotoWrap}><ProductImage uri={imageURLs(detail)[photo]} style={s.detailPhoto}/><Pressable accessibilityRole="button" accessibilityLabel="Toggle favorite" style={s.heart} onPress={()=>favorite(detail.id)}><Icon name={favorites.includes(detail.id)?'heart':'heart-outline'} color={favorites.includes(detail.id)?COLORS.red:COLORS.text}/></Pressable></View>
+ {imageURLs(detail).length>1&&<ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.thumbnails}>{imageURLs(detail).map((uri,i)=><Pressable accessibilityRole="button" accessibilityLabel={'View photo '+(i+1)} key={uri+i} onPress={()=>setPhoto(i)} style={[s.thumbnail,i===photo&&s.chipActive]}><ProductImage uri={uri} style={s.thumbImage}/></Pressable>)}</ScrollView>}
+ <Text style={s.small}>{detail.brand||'ULTRA SNEAKERS'}</Text><Text style={s.detailTitle}>{detail.name}</Text><Text style={s.detailPrice}>{CASH(detail.price_cents)}</Text><Text style={s.muted}>{detail.shipping_included?'Shipping included in product price':'Shipping calculated at checkout'}</Text>
+ {genderOptions.length>0&&<><Text style={s.label}>Category</Text><View style={s.chips}>{genderOptions.map(g=><Chip key={g} label={g} active={gender===g} onPress={()=>changeGender(g)}/>)}</View></>}
+ {colorOptions.length>0&&<><Text style={s.label}>Color</Text><View style={s.chips}>{colorOptions.map(c=><Chip key={c} label={c} active={color===c} onPress={()=>changeColor(c)}/>)}</View></>}
+ <Text style={s.label}>Size</Text><View style={s.chips}>{sizeOptions.map(v=><Chip key={v.id} label={v.size_label||'One size'} active={variantId===v.id} disabled={!(v.stock>0||v.allow_preorder)} onPress={()=>chooseVariant(v)}/>)}</View>
+ {!sizeOptions.length&&<Text style={s.muted}>No variants available for this selection.</Text>}
+ {chosen&&<><Text style={s.label}>Availability</Text><View style={s.chips}>{chosen.stock>0&&<Chip label="In stock" active={fulfillment==='stock'} onPress={()=>{setFulfillment('stock');setQuantity(1);setDetailMsg('');}}/>}{chosen.allow_preorder&&<Chip label="Pre-order" active={fulfillment==='preorder'} onPress={()=>{setFulfillment('preorder');setQuantity(1);setDetailMsg('');}}/>}</View>{fulfillment==='preorder'&&<Text style={s.muted}>Estimated pre-order lead time: {chosen.preorder_delivery_days||'—'} days.</Text>}<Text style={s.label}>Quantity</Text>{counter(quantity,()=>{setQuantity(n=>Math.max(1,n-1));setDetailMsg('');},()=>{setQuantity(n=>n+1);setDetailMsg('');},quantity<available(chosen,fulfillment,cart.find(l=>l.id===cartKey(chosen.id,fulfillment))?.quantity||0),quantity>1)}</>}
+ <Action label={'Add to bag · '+CASH(detail.price_cents*quantity)} icon="bag-add-outline" disabled={!chosen||!catalogReady||!hydrated||quantity>available(chosen,fulfillment,cart.find(l=>l.id===cartKey(chosen?.id,fulfillment))?.quantity||0)} onPress={addToCart}/>
+ {!!detailMsg&&<Text style={[s.notice,detailMsg.startsWith('Added')&&{color:COLORS.green}]}>{detailMsg}</Text>}
+ {detailMsg.startsWith('Added')&&<Action secondary label="View shopping bag" onPress={()=>navigate('bag')}/>}
+ </>:<>
+ {(tab==='home'||tab==='shop')&&<>
+ {tab==='home'&&<View style={s.hero}><View style={s.heroCopy}><Text style={s.heroKicker}>THE COLLECTION</Text><Text style={s.heroTitle}>Find your{ '\n' }next pair.</Text><Action label="Explore sneakers" onPress={()=>navigate('shop')}/></View>{products.some(firstImage)&&<ProductImage uri={firstImage(products.find(firstImage))} style={s.heroPhoto}/>}</View>}
+ <Text style={s.h1}>{heading}</Text><View style={s.search}><Icon name="search-outline" color={COLORS.muted}/><TextInput style={s.searchInput} placeholder="Search sneakers..." placeholderTextColor={COLORS.muted} value={search} onChangeText={setSearch} autoCorrect={false}/>{!!search&&<Pressable onPress={()=>setSearch('')} accessibilityLabel="Clear search"><Icon name="close-circle" color={COLORS.muted}/></Pressable>}</View>
+ <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chips}>{brands.map(b=><Chip key={b} label={b} active={brand===b} onPress={()=>setBrand(b)}/>)}</ScrollView>
+ <View style={s.sectionRow}><Text style={s.h2}>{tab==='home'?'Featured collection':'All sneakers'}</Text><Text style={s.small}>{catalog.length} products</Text></View>
+ {busy&&!catalogReady?<ActivityIndicator color={COLORS.red} size="large"/>:error&&!catalogReady?<Empty icon="cloud-offline-outline" title="Unable to load catalog" description={error} button="Try again" onPress={loadCatalog}/>:catalog.length?productGrid(catalog):<Empty icon="search-outline" title="No products found" description="Try another search or check back when new sneakers become available." button="Reset filters" onPress={()=>{setBrand('All');setSearch('');}}/>}
+ {!!error&&catalogReady&&<Text style={s.notice}>Refresh failed. Showing last loaded catalog.</Text>}
+ </>}
+ {tab==='favorites'&&<><Text style={s.h1}>{heading}</Text>{products.filter(p=>favorites.includes(p.id)).length?productGrid(products.filter(p=>favorites.includes(p.id))):<Empty icon="heart-outline" title="Save your favorites" description="Tap the heart on any sneaker to add it here." button="Explore collection" onPress={()=>navigate('shop')}/>}</>}
+ {tab==='bag'&&<><Text style={s.h1}>{heading}</Text>{!cart.length?<Empty icon="bag-handle-outline" title="Your bag is empty" description="Choose a sneaker and size to get started." button="Shop sneakers" onPress={()=>navigate('shop')}/>:<>
+ {(!catalogReady||busy)&&<Text style={s.notice}>Refreshing product information…</Text>}
+ {cartRows.map(l=><View key={l.id} style={s.cartCard}><ProductImage uri={firstImage(l.p)} style={s.cartImage}/><View style={s.cartInfo}><Text style={s.productName}>{l.p?.name||'Product unavailable'}</Text><Text style={s.small}>{l.v?[l.v.gender,l.v.color,'Size '+l.v.size_label].filter(Boolean).join(' · '):'Variant unavailable'}</Text><Text style={[s.small,{color:l.kind==='preorder'?COLORS.amber:COLORS.green}]}>{l.kind==='preorder'?'Pre-order':'In stock'}</Text><Text style={s.price}>{l.p?CASH(l.p.price_cents*l.quantity):'—'}</Text>{catalogReady&&!validRow(l)&&<Text style={s.warning}>Availability changed. Adjust or remove this item.</Text>}{counter(l.quantity,()=>updateLine(l,-1),()=>updateLine(l,1),!!l.p&&available(l.v,l.kind,l.quantity)>0)}<Pressable onPress={()=>setCart(old=>old.filter(x=>x.id!==l.id))}><Text style={s.remove}>Remove</Text></Pressable></View></View>)}
+ <View style={s.summary}><View style={s.sectionRow}><Text style={s.muted}>Product subtotal</Text><Text style={s.detailPrice}>{catalogReady?CASH(subtotal):'—'}</Text></View><Text style={s.muted}>Shipping, discounts and taxes will be calculated by the store at checkout.</Text><Action label={authReady?(session?'Continue to checkout':'Sign in to checkout'):'Loading account…'} icon="arrow-forward-outline" disabled={!catalogReady||!hydrated||!authReady||cartRows.some(l=>!validRow(l))} onPress={openCheckout}/>{!!checkoutConfig&&!checkoutConfig.checkout_enabled&&<Text style={s.small}>Order submission is not open yet. You can still review the checkout.</Text>}<Action secondary label="Continue shopping" onPress={()=>navigate('shop')}/></View>
+ </>}</>}
+ {tab==='checkout'&&(session?<CheckoutScreen key={session.user.id} session={session} cart={cart} config={checkoutConfig} configBusy={configBusy} configError={configError} refreshConfig={loadCheckoutConfig} goBack={()=>navigate('bag')} goOrders={()=>navigate('account')} onPlaced={finishCheckout} onSubmitBusy={setCheckoutNavigationBusy}/>:<Empty icon="person-outline" title="Sign in to continue" description="You need your Ultra Sneakers account to review and submit an order." button="Sign in" onPress={openCheckout}/>)}
+ {tab==='account'&&<><Text style={s.h1}>{heading}</Text>{!authReady?<ActivityIndicator color={COLORS.red}/>:session?<><View style={s.summary}><Icon name="person-circle-outline" size={46} color={COLORS.red}/><Text style={s.h2}>{session.user.email||'My account'}</Text><Action secondary label={authBusy?'Signing out…':'Sign out'} disabled={authBusy} onPress={signOut}/></View><Text style={s.h2}>My orders</Text>{orderLoading?<ActivityIndicator color={COLORS.red}/>:orderError?<Text style={s.notice}>{orderError}</Text>:!orders.length?<Text style={s.muted}>No orders linked to this account yet.</Text>:orders.map(o=><View style={s.summary} key={o.id}><View style={s.sectionRow}><Text style={s.h2}>{o.order_number}</Text><Text style={s.price}>{CASH(o.total_cents)}</Text></View><Text style={s.small}>{new Date(o.created_at).toLocaleDateString()}</Text><Text style={s.label}>{String(o.status).replaceAll('_',' ')} · {o.payment_status}</Text>{o.tracking_number&&<Text style={s.muted}>{o.shipping_carrier||'Tracking'}: {o.tracking_number}</Text>}{o.estimated_delivery_at&&<Text style={s.muted}>Estimated delivery: {new Date(o.estimated_delivery_at).toLocaleDateString()}</Text>}</View>)}</>:<View style={s.summary}><Text style={s.h2}>{register?'Create your account':'Welcome back'}</Text><Text style={s.label}>Email</Text><TextInput style={s.input} placeholder="Email address" placeholderTextColor={COLORS.muted} autoCapitalize="none" keyboardType="email-address" autoComplete="email" value={email} onChangeText={setEmail}/><Text style={s.label}>Password</Text><TextInput style={s.input} placeholder="Password" secureTextEntry placeholderTextColor={COLORS.muted} autoCapitalize="none" autoComplete={register?'new-password':'current-password'} value={password} onChangeText={setPassword}/><Action label={authBusy?'Please wait…':register?'Create account':'Sign in'} disabled={authBusy||!configured||(register&&checkoutConfig?.customer_registration_enabled!==true)} onPress={authenticate}/>{(register||checkoutConfig?.customer_registration_enabled===true)?<Pressable onPress={()=>{setRegister(!register);setPassword('');setAuthMsg('');}}><Text style={s.accountSwitch}>{register?'Already a member? Sign in':'New here? Create an account'}</Text></Pressable>:<Text style={s.small}>{configBusy?'Loading registration settings…':'New account registration is currently unavailable.'}</Text>}</View>}{!!authMsg&&<Text style={s.notice}>{authMsg}</Text>}</>}
+ </>}
+ </ScrollView></KeyboardAvoidingView>
+ <View style={s.nav}>{[['home','home','Home'],['shop','grid','Shop'],['favorites','heart','Favorites'],['bag','bag-handle','Bag'],['account','person','Account']].map(([value,icon,label])=><Pressable key={value} accessibilityRole="tab" accessibilityState={{selected:tab===value||(tab==='checkout'&&value==='bag')}} onPress={()=>navigate(value)} style={s.navButton}><Icon name={tab===value||(tab==='checkout'&&value==='bag')?icon:icon+'-outline'} size={22} color={tab===value||(tab==='checkout'&&value==='bag')?COLORS.red:COLORS.muted}/><Text style={[s.navLabel,(tab===value||(tab==='checkout'&&value==='bag'))&&s.red]}>{label}{value==='bag'&&count>0?' '+count:''}</Text></Pressable>)}</View>
+ </SafeAreaView>;
+}
+export default function App(){return <SafeAreaProvider><Store/></SafeAreaProvider>;}
+
+const s=StyleSheet.create({
+ checkoutStack:{gap:13},
+ checkoutProgress:{flexDirection:'row',alignItems:'center',gap:9,paddingVertical:8},
+ progressDot:{height:11,width:11,borderRadius:6,backgroundColor:COLORS.red},
+ progressLine:{height:1,flex:1,backgroundColor:COLORS.line},
+ checkoutLoading:{flexDirection:'row',alignItems:'center',gap:10,padding:12},
+ checkoutNotice:{flexDirection:'row',gap:12,alignItems:'flex-start',padding:15,borderRadius:14,backgroundColor:'#29221d',borderColor:'#5b4631',borderWidth:1},
+ retryLink:{color:'#fb879a',fontSize:13,fontWeight:'700',paddingVertical:9},
+ formField:{gap:7},
+ formRow:{flexDirection:'row',gap:10},
+ fieldDisabled:{opacity:.65},
+ paymentOption:{flexDirection:'row',gap:11,alignItems:'center',padding:14,borderRadius:11,borderColor:COLORS.line,borderWidth:1,backgroundColor:COLORS.bg},
+ paymentSelected:{borderColor:COLORS.red,backgroundColor:'#311821'},
+ moneyValue:{fontSize:15,fontWeight:'700',color:COLORS.text},
+ reviewCard:{borderColor:'#62404b'},
+ reviewItem:{flexDirection:'row',alignItems:'flex-start',gap:12,paddingVertical:9,borderBottomColor:COLORS.line,borderBottomWidth:1},
+ checkoutDivider:{height:1,backgroundColor:COLORS.line,marginVertical:5},
+ receiptCard:{alignItems:'stretch',gap:14},
+ receiptStatus:{flexDirection:'row',gap:12,backgroundColor:COLORS.bg,borderRadius:10,padding:12,justifyContent:'space-between'},
+ orderNumber:{fontSize:20,fontWeight:'800',color:COLORS.text},
+ safe:{flex:1,backgroundColor:COLORS.bg},header:{paddingHorizontal:20,paddingVertical:15,borderBottomWidth:1,borderColor:COLORS.line,flexDirection:'row',justifyContent:'space-between',alignItems:'center'},wordmark:{color:COLORS.text,fontSize:23,fontWeight:'900',letterSpacing:.4},red:{color:COLORS.red},logoSub:{color:COLORS.muted,fontSize:9,letterSpacing:2,marginTop:3},headerBag:{padding:10,position:'relative'},countBadge:{position:'absolute',right:0,top:1,minWidth:18,height:18,borderRadius:9,backgroundColor:COLORS.red,alignItems:'center',justifyContent:'center',paddingHorizontal:4},countBadgeText:{fontSize:9,fontWeight:'800',color:'white'},page:{width:'100%',maxWidth:720,alignSelf:'center',paddingHorizontal:20,paddingTop:14,paddingBottom:32,gap:12},h1:{color:COLORS.text,fontSize:28,fontWeight:'900',letterSpacing:-.5},h2:{color:COLORS.text,fontSize:18,fontWeight:'800'},muted:{color:COLORS.muted,fontSize:14,lineHeight:21},small:{color:COLORS.muted,fontSize:12,lineHeight:17},hero:{backgroundColor:'#21151d',borderColor:'#51313d',borderWidth:1,borderRadius:20,padding:18,minHeight:186,overflow:'hidden',flexDirection:'row',alignItems:'center'},heroCopy:{zIndex:1,flex:1},heroKicker:{color:'#f48b9b',fontSize:10,fontWeight:'800',letterSpacing:1.5},heroTitle:{fontSize:31,color:COLORS.text,fontWeight:'900',lineHeight:34,marginVertical:8,letterSpacing:-1},heroPhoto:{width:'43%',height:150,borderRadius:12,backgroundColor:'#24242a'},action:{backgroundColor:COLORS.red,borderRadius:12,paddingVertical:14,paddingHorizontal:15,flexDirection:'row',justifyContent:'center',alignItems:'center',gap:8,marginTop:8},actionSecondary:{backgroundColor:COLORS.card,borderWidth:1,borderColor:COLORS.line},actionLabel:{color:'white',fontWeight:'800',fontSize:14,textAlign:'center'},disabled:{opacity:.4},search:{flexDirection:'row',alignItems:'center',gap:9,paddingHorizontal:12,borderRadius:13,borderWidth:1,borderColor:COLORS.line,backgroundColor:COLORS.card},searchInput:{color:COLORS.text,flex:1,paddingVertical:13,fontSize:16},sectionRow:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',gap:8},chips:{flexDirection:'row',flexWrap:'wrap',gap:8,paddingVertical:3},chip:{backgroundColor:COLORS.card,borderWidth:1,borderColor:COLORS.line,borderRadius:10,paddingVertical:10,paddingHorizontal:13},chipActive:{backgroundColor:'#3b1924',borderColor:COLORS.red},chipText:{fontSize:13,fontWeight:'600',color:COLORS.muted},chipActiveText:{color:COLORS.text},grid:{flexDirection:'row',flexWrap:'wrap',gap:12},productCard:{borderRadius:16,backgroundColor:COLORS.card,borderWidth:1,borderColor:COLORS.line,overflow:'hidden',position:'relative'},productPhotoWrap:{backgroundColor:'#25272d'},productPhoto:{width:'100%',height:155,backgroundColor:'#25272d'},noImage:{alignItems:'center',justifyContent:'center',gap:6,backgroundColor:'#24262c'},heart:{position:'absolute',top:9,right:9,borderRadius:22,width:39,height:39,backgroundColor:'#15161be6',alignItems:'center',justifyContent:'center',borderWidth:1,borderColor:'#414149'},productText:{padding:12,gap:5},productName:{color:COLORS.text,fontSize:15,fontWeight:'700',lineHeight:20},price:{color:COLORS.text,fontSize:19,fontWeight:'900'},availability:{fontSize:11,fontWeight:'700'},empty:{borderRadius:15,padding:28,backgroundColor:COLORS.card,alignItems:'center',gap:12,marginTop:12},back:{flexDirection:'row',alignItems:'center',gap:4,alignSelf:'flex-start',paddingVertical:5},detailPhotoWrap:{position:'relative',backgroundColor:'#25272d',borderRadius:20,overflow:'hidden'},detailPhoto:{width:'100%',height:300,backgroundColor:'#25272d'},thumbnails:{gap:8,paddingVertical:4},thumbnail:{width:65,height:65,borderWidth:1,borderColor:COLORS.line,borderRadius:9,overflow:'hidden'},thumbImage:{width:'100%',height:'100%'},detailTitle:{color:COLORS.text,fontSize:29,lineHeight:34,fontWeight:'900'},detailPrice:{color:COLORS.text,fontSize:25,fontWeight:'900'},label:{fontSize:14,color:COLORS.text,fontWeight:'700',marginTop:5},counter:{flexDirection:'row',alignItems:'center',gap:12,alignSelf:'flex-start'},counterButton:{height:38,width:38,backgroundColor:COLORS.card,borderRadius:9,borderWidth:1,borderColor:COLORS.line,justifyContent:'center',alignItems:'center'},counterText:{color:COLORS.text,minWidth:24,textAlign:'center',fontSize:17,fontWeight:'800'},notice:{color:COLORS.amber,backgroundColor:'#29221d',padding:12,borderRadius:10,fontSize:13,lineHeight:19},warning:{color:COLORS.amber,fontSize:12},cartCard:{flexDirection:'row',gap:13,backgroundColor:COLORS.card,borderWidth:1,borderColor:COLORS.line,borderRadius:15,padding:13},cartImage:{width:100,height:100,borderRadius:10,backgroundColor:'#25272d'},cartInfo:{flex:1,gap:6},remove:{color:'#f28d9b',fontWeight:'600',fontSize:13,paddingTop:4},summary:{borderColor:COLORS.line,borderWidth:1,borderRadius:16,backgroundColor:COLORS.card,padding:16,gap:10},input:{backgroundColor:COLORS.bg,color:COLORS.text,borderColor:COLORS.line,borderWidth:1,borderRadius:10,padding:13,fontSize:16},accountSwitch:{color:'#fb879a',fontSize:14,fontWeight:'700',paddingVertical:8,textAlign:'center'},nav:{flexDirection:'row',backgroundColor:'#131419',borderTopWidth:1,borderColor:COLORS.line,paddingTop:9,paddingBottom:8},navButton:{flex:1,alignItems:'center',gap:5,paddingVertical:4},navLabel:{color:COLORS.muted,fontSize:10,fontWeight:'600'}
+});
