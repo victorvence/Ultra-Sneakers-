@@ -15,7 +15,7 @@ const selectStyle={width:'100%',padding:14,background:'#202024',color:'white',bo
 const cleanLabel=value=>typeof value==='string'?value.trim().replace(/\s+/g,' '):'';
 const categoryKey=value=>cleanLabel(value).toLowerCase();
 const modelLabel=p=>cleanLabel(p.model)||cleanLabel(p.name);
-const brandPresets=['Nike','Adidas','Jordan','New Balance','Puma','Louis Vuitton','Converse','Vans','ASICS','Reebok'];
+const brandPresets=['Nike','Adidas','Jordan','New Balance','Puma','Louis Vuitton','Alo Yoga','lululemon','Converse','Vans','ASICS','Reebok'];
 const modelPresets={nike:['Air Force 1','Air Force 2','Dunk','Air Max','Air Jordan 1','Air Jordan 4','Air Jordan 5','Air Jordan 12','Air Jordan 13'],adidas:['Samba','Gazelle','Campus','Superstar','Ultraboost'],jordan:['Air Jordan 1','Air Jordan 4','Air Jordan 5','Air Jordan 12','Air Jordan 13'],'louis vuitton':['LV Trainer']};
 function categoryOptions(values){
  const result=new Map();for(const value of values){const label=cleanLabel(value),key=categoryKey(label);if(key&&!result.has(key))result.set(key,label);}

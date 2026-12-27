@@ -9,3 +9,5 @@ PNG variants are locally bundled raster renders of the original public SVGs, res
 - Converse: [Converse logo.svg, Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Converse_logo.svg).
 - Vans: [Vans company logo.svg, Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Vans_company_logo.svg).
 - ASICS: [Asics Logo.svg, Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Asics_Logo.svg).
+- Alo Yoga: [Alo Yoga logo.svg, Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Alo_Yoga_logo.svg).
+- lululemon: [Lululemon Athletica logo.svg, Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Lululemon_Athletica_logo.svg).

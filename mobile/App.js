@@ -35,6 +35,9 @@ const BRAND_LOGOS={
  'vans':require('./assets/brands/vans.png'),
  'asics':require('./assets/brands/asics.png'),
  'reebok':require('./assets/brands/reebok.png'),
+ 'alo yoga':require('./assets/brands/aloyoga.png'),
+ 'alo':require('./assets/brands/aloyoga.png'),
+ 'lululemon':require('./assets/brands/lululemon.png'),
 };
 
 function categoryOptions(values){
@@ -99,9 +102,9 @@ function Action({label,onPress,disabled=false,secondary=false,icon}){
 function Chip({label,active,onPress,disabled=false}){
  return <Pressable accessibilityRole="button" accessibilityState={{selected:active,disabled}} disabled={disabled} onPress={onPress} style={[s.chip,active&&s.chipActive,disabled&&s.disabled]}><Text style={[s.chipText,active&&s.chipActiveText]}>{label}</Text></Pressable>;
 }
-function BrandTile({label,brandKey='',active,onPress}){
+function BrandTile({label,brandKey='',active,onPress,compact=false}){
  const logo=Object.prototype.hasOwnProperty.call(BRAND_LOGOS,brandKey)?BRAND_LOGOS[brandKey]:null;
- return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{selected:active}} onPress={onPress} style={[s.brandTile,active&&s.brandTileActive]}>
+ return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{selected:active}} onPress={onPress} style={[s.brandTile,compact&&s.brandTileCompact,active&&s.brandTileActive]}>
   <View style={s.brandLogoFrame}>
    {logo?<Image accessible={false} source={logo} style={s.brandLogo} resizeMode="contain"/>:<Icon name={brandKey?'pricetag-outline':'grid-outline'} size={26} color={active?COLORS.red:COLORS.text}/>}
   </View>
@@ -413,7 +416,7 @@ function Store(){
  const productMap=useMemo(()=>new Map(products.map(p=>[p.id,p])),[products]);
  const variantMap=useMemo(()=>new Map(variants.map(v=>[v.id,v])),[variants]);
  const variantsByProduct=useMemo(()=>{const m=new Map();for(const v of variants){if(!m.has(v.product_id))m.set(v.product_id,[]);m.get(v.product_id).push(v);}return m;},[variants]);
- const brands=useMemo(()=>categoryOptions(['Nike','Adidas','Louis Vuitton',...products.map(p=>p.brand).sort((a,b)=>String(a||'').localeCompare(String(b||'')))]),[products]);
+ const brands=useMemo(()=>categoryOptions(['Nike','Adidas','Louis Vuitton','Alo Yoga','lululemon',...products.map(p=>p.brand).sort((a,b)=>String(a||'').localeCompare(String(b||'')))]),[products]);
  const models=useMemo(()=>brand?categoryOptions(products.filter(p=>categoryKey(p.brand)===brand).map(productModel).sort((a,b)=>a.localeCompare(b,'en',{numeric:true}))):[],[products,brand]);
  const chosenBrand=brands.find(b=>b.key===brand)?.label||'';
  const chosenModel=models.find(m=>m.key===model)?.label||'';
@@ -598,7 +601,7 @@ function Store(){
  <View style={s.search}><Icon name="search-outline" size={22} color={COLORS.muted}/><TextInput accessibilityLabel="Search sneakers" style={s.searchInput} placeholder="Search sneakers, brands..." placeholderTextColor={COLORS.muted} value={search} onChangeText={setSearch} autoCorrect={false}/>{!!search&&<Pressable onPress={()=>setSearch('')} accessibilityRole="button" accessibilityLabel="Clear search"><Icon name="close-circle" color={COLORS.muted}/></Pressable>}</View>
  {tab==='home'&&!search.trim()&&!brand&&category==='all'&&<View style={s.hero}><View style={s.heroCopy}><Text style={s.heroKicker}>ULTRA COLLECTION</Text><Text style={s.heroTitle}>Step into{'\n'}your style.</Text><Pressable accessibilityRole="button" onPress={()=>{clearCatalogFilters();navigate('shop');}} style={s.heroAction}><Text style={s.heroActionText}>Shop sneakers</Text><Icon name="arrow-forward-outline" color="white" size={17}/></Pressable></View>{heroProduct&&<Pressable accessibilityRole="button" accessibilityLabel={'Explore '+heroProduct.name} onPress={()=>openProduct(heroProduct)} style={s.heroImageWrap}><ProductImage uri={firstImage(heroProduct)} style={s.heroPhoto}/></Pressable>}</View>}
  <View style={s.quickCategories}>{[['all','grid-outline','All'],['men','man-outline','Men'],['women','woman-outline','Women'],['stock','flash-outline','In stock'],['preorder','time-outline','Pre-order']].map(([value,icon,label])=><Pressable key={value} accessibilityRole="button" accessibilityLabel={label==='All'?'All sneakers':label} accessibilityState={{selected:category===value}} onPress={()=>setCategory(value)} style={s.categoryButton}><View style={[s.categoryIcon,category===value&&s.categoryActive]}><Icon name={icon} size={25} color={category===value?COLORS.red:COLORS.text}/></View><Text style={[s.categoryLabel,category===value&&s.red]} numberOfLines={1}>{label}</Text></Pressable>)}</View>
- <View style={s.classification}><View style={s.filterHeading}><Icon name="pricetag-outline" size={18} color={COLORS.red}/><Text style={s.filterTitle}>Shop by brand</Text></View><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.brandChips}><BrandTile label="All brands" active={!brand} onPress={()=>selectBrand('')}/>{brands.map(b=><BrandTile key={b.key} brandKey={b.key} label={b.label} active={brand===b.key} onPress={()=>selectBrand(b.key)}/>)}</ScrollView>{!!brand&&models.length>0&&<><Text style={s.filterTitle}>{chosenBrand} models</Text><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.brandChips}><Chip label="All models" active={!model} onPress={()=>setModel('')}/>{models.map(m=><Chip key={m.key} label={m.label} active={model===m.key} onPress={()=>setModel(m.key)}/>)}</ScrollView></>}</View>
+ <View style={s.classification}><View style={s.filterHeading}><Icon name="pricetag-outline" size={18} color={COLORS.red}/><Text style={s.filterTitle}>Shop by brand</Text></View><View style={s.brandGrid}><BrandTile compact={width<500} label="All brands" active={!brand} onPress={()=>selectBrand('')}/>{brands.map(b=><BrandTile compact={width<500} key={b.key} brandKey={b.key} label={b.label} active={brand===b.key} onPress={()=>selectBrand(b.key)}/>)}</View>{!!brand&&models.length>0&&<><Text style={s.filterTitle}>{chosenBrand} models</Text><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.brandChips}><Chip label="All models" active={!model} onPress={()=>setModel('')}/>{models.map(m=><Chip key={m.key} label={m.label} active={model===m.key} onPress={()=>setModel(m.key)}/>)}</ScrollView></>}</View>
  <View style={s.sectionRow}><View style={{flex:1,gap:2}}><Text style={s.h2}>{chosenModel||chosenBrand||(tab==='home'?'Discover sneakers':'Shop sneakers')}</Text><Text style={s.small}>{catalog.length} {catalog.length===1?'product':'products'}</Text></View><Pressable accessibilityRole="button" accessibilityLabel={'Sort: '+(sort==='featured'?'Featured':sort==='low'?'Price low to high':'Price high to low')} onPress={()=>setSort(v=>v==='featured'?'low':v==='low'?'high':'featured')} style={s.sortButton}><Icon name="swap-vertical-outline" size={18} color={COLORS.text}/><Text style={s.sortText}>{sort==='featured'?'Sort':sort==='low'?'Price ↑':'Price ↓'}</Text></Pressable><Pressable accessibilityRole="button" accessibilityLabel="Refresh collection" disabled={busy} onPress={loadCatalog} style={s.refreshIcon}>{busy?<ActivityIndicator size="small" color={COLORS.red}/>:<Icon name="refresh-outline" size={20} color={COLORS.muted}/>}</Pressable></View>
  {busy&&!catalogReady?<ActivityIndicator color={COLORS.red} size="large"/>:error&&!catalogReady?<Empty icon="cloud-offline-outline" title="Unable to load catalog" description={error} button="Try again" onPress={loadCatalog}/>:catalog.length?productGrid(catalog):<Empty icon="search-outline" title="No products found" description={chosenBrand&&!models.length?'No '+chosenBrand+' sneakers are available yet.':'Try another search or check back when new sneakers become available.'} button="Reset filters" onPress={clearCatalogFilters}/>}
  {!!error&&catalogReady&&<Text style={s.notice}>Refresh failed. Showing last loaded catalog.</Text>}
@@ -676,6 +679,8 @@ const s=StyleSheet.create({
  filterTitle:{color:COLORS.text,fontWeight:'800',fontSize:13},
  brandChips:{flexDirection:'row',gap:7,paddingVertical:1},
  brandTile:{width:76,minHeight:78,flexShrink:0,alignItems:'center',justifyContent:'flex-start',gap:3,backgroundColor:COLORS.card,borderWidth:1,borderColor:COLORS.line,borderRadius:12,paddingHorizontal:3,paddingVertical:8},
+ brandGrid:{flexDirection:'row',flexWrap:'wrap',gap:7,paddingVertical:1},
+ brandTileCompact:{width:'31.5%'},
  brandTileActive:{backgroundColor:COLORS.tint,borderColor:COLORS.red},
  brandLogoFrame:{height:36,width:62,alignItems:'center',justifyContent:'center'},
  brandLogo:{width:60,height:36},
