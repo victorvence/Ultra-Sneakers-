@@ -404,7 +404,9 @@ function CheckoutScreen({session,cart,config,configBusy,configError,refreshConfi
 }
 
 function StoreAdvertisements(){
- const [items,setItems]=useState([]);
+ const [items,setItems]=useState([]),[index,setIndex]=useState(0);
+ const {width}=useWindowDimensions();
+ useEffect(()=>{setIndex(i=>items.length?i%items.length:0);if(items.length<2)return;const timer=setInterval(()=>setIndex(i=>(i+1)%items.length),10000);return()=>clearInterval(timer);},[items.length]);
  useEffect(()=>{
   if(!db)return;
   let alive=true,request=0;
@@ -428,10 +430,22 @@ function StoreAdvertisements(){
   }
  }
  if(!items.length)return null;
- return <View style={{gap:12,marginBottom:12}}>{items.map(ad=><View key={ad.id} style={{borderRadius:18,overflow:'hidden',backgroundColor:'#fff',borderWidth:1,borderColor:COLORS.line}}>
- {ad.media_type==='video'?(Platform.OS==='web'?React.createElement('video',{src:ad.media_url,autoPlay:true,muted:true,loop:true,playsInline:true,controls:true,style:{width:'100%',maxHeight:420,display:'block',objectFit:'contain',backgroundColor:'#111'}}):<Pressable onPress={()=>open(ad.media_url)} style={{padding:24}}><Text style={{color:COLORS.red,fontWeight:'700'}}>Play video</Text></Pressable>):<Pressable disabled={!ad.button_url} onPress={()=>open(ad.button_url)} accessibilityRole={ad.button_url?'link':undefined}><Image source={{uri:ad.media_url}} resizeMode="contain" style={{width:'100%',aspectRatio:1.6,backgroundColor:'#111'}}/></Pressable>}
- {!!(ad.title||ad.description||ad.button_url)&&<View style={{padding:12,gap:6}}>{!!ad.title&&<Text style={{fontSize:18,fontWeight:'800',color:COLORS.text}}>{ad.title}</Text>}{!!ad.description&&<Text style={{color:COLORS.muted}}>{ad.description}</Text>}{!!ad.button_url&&<Pressable accessibilityRole="link" onPress={()=>open(ad.button_url)} style={{backgroundColor:COLORS.red,padding:12,borderRadius:10,alignSelf:'flex-start'}}><Text style={{color:'#fff',fontWeight:'700'}}>{ad.button_text||'Shop Now'}</Text></Pressable>}</View>}
- </View>)}</View>;
+ const ad=items[index%items.length],small=width<420,accent='#70dca0';
+ const mediaStyle={width:'100%',aspectRatio:1,borderRadius:14,backgroundColor:'#080a0b'};
+ return <View style={{marginBottom:12,borderRadius:20,backgroundColor:'#13191c',padding:small?14:20,overflow:'hidden'}}>
+ <View style={{flexDirection:'row',alignItems:'center',gap:small?10:16}}>
+ <View style={{flex:1.15,minWidth:0,gap:8}}>
+ <Text style={{color:accent,fontSize:small?10:13,fontWeight:'600',letterSpacing:0.6}}>{ad.ends_at?'LIMITED TIME OFFER':'SPECIAL OFFER'}</Text>
+ {!!ad.title&&<Text style={{color:'#fff',fontSize:small?23:30,fontWeight:'800',lineHeight:small?27:35}}>{ad.title.toUpperCase()}</Text>}
+ {!!ad.description&&<Text style={{color:accent,fontSize:small?17:22,fontWeight:'700'}}>{ad.description}</Text>}
+ {!!ad.button_url&&<Pressable accessibilityRole="link" onPress={()=>open(ad.button_url)} style={{backgroundColor:'#207d3b',paddingVertical:12,paddingHorizontal:8,borderRadius:10,alignItems:'center',marginTop:4}}><Text style={{color:'#fff',fontWeight:'800',fontSize:small?14:17,textAlign:'center'}}>{(ad.button_text||'Shop Now').toUpperCase()}</Text></Pressable>}
+ </View>
+ <View style={{flex:1,minWidth:0,borderRadius:14,overflow:'hidden'}}>
+ {ad.media_type==='video'?(Platform.OS==='web'?React.createElement('video',{key:ad.id,src:ad.media_url,autoPlay:true,muted:true,loop:true,playsInline:true,controls:true,style:{width:'100%',aspectRatio:'1 / 1',display:'block',objectFit:'contain',backgroundColor:'#080a0b'}}):<Pressable onPress={()=>open(ad.media_url)} style={{padding:16}}><Text style={{color:accent,fontWeight:'700'}}>Play video</Text></Pressable>):<Pressable disabled={!ad.button_url} onPress={()=>open(ad.button_url)} accessibilityRole={ad.button_url?'link':undefined}><Image source={{uri:ad.media_url}} resizeMode="contain" style={mediaStyle}/></Pressable>}
+ </View>
+ </View>
+ {items.length>1&&<View style={{flexDirection:'row',justifyContent:'center',gap:8,marginTop:12}}>{items.map((item,i)=><Pressable key={item.id} accessibilityRole="button" accessibilityLabel={'Advertisement '+(i+1)} onPress={()=>setIndex(i)} hitSlop={8} style={{width:8,height:8,borderRadius:4,backgroundColor:i===index%items.length?'#fff':'#666'}}/>)}</View>}
+ </View>;
 }
 
 function Store(){
