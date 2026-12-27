@@ -1,6 +1,6 @@
 import 'react-native-url-polyfill/auto';
 import React,{useEffect,useState,useMemo,useRef} from 'react';
-import {ActivityIndicator,Alert,AppState,Image,KeyboardAvoidingView,Platform,Pressable,RefreshControl,ScrollView,StyleSheet,Text,TextInput,View,useWindowDimensions} from 'react-native';
+import {ActivityIndicator,Alert,AppState,Image,KeyboardAvoidingView,Linking,Platform,Pressable,RefreshControl,ScrollView,StyleSheet,Text,TextInput,View,useWindowDimensions} from 'react-native';
 import {SafeAreaProvider,SafeAreaView} from 'react-native-safe-area-context';
 import {StatusBar} from 'expo-status-bar';
 import {Ionicons} from '@expo/vector-icons';
@@ -403,6 +403,37 @@ function CheckoutScreen({session,cart,config,configBusy,configError,refreshConfi
  </View>;
 }
 
+function StoreAdvertisements(){
+ const [items,setItems]=useState([]);
+ useEffect(()=>{
+  if(!db)return;
+  let alive=true,request=0;
+  async function load(){
+   const seq=++request,now=new Date().toISOString();
+   try{
+    const {data,error}=await db.from('advertisements').select('id,title,description,media_type,media_url,button_text,button_url,starts_at,ends_at').eq('active',true).or('starts_at.is.null,starts_at.lte.'+now).or('ends_at.is.null,ends_at.gt.'+now).order('sort_order',{ascending:true}).order('created_at',{ascending:false});
+    if(alive&&seq===request)setItems(error?[]:(data||[]));
+   }catch(e){if(alive&&seq===request)setItems([]);}
+  }
+  load();const timer=setInterval(load,30000);
+  const sub=AppState.addEventListener('change',state=>{if(state==='active')load();});
+  return()=>{alive=false;clearInterval(timer);sub.remove();};
+ },[]);
+ function open(url){
+  if(typeof url!=='string')return;
+  if(/^https?:\/\//i.test(url))Linking.openURL(url).catch(()=>{});
+  else if(url.startsWith('/')&&!url.startsWith('//')&&!url.includes('\\')){
+   if(Platform.OS==='web'&&typeof window!=='undefined')window.location.assign(url);
+   else Linking.openURL('https://ultra-sneakers.pages.dev'+url).catch(()=>{});
+  }
+ }
+ if(!items.length)return null;
+ return <View style={{gap:12,marginBottom:12}}>{items.map(ad=><View key={ad.id} style={{borderRadius:18,overflow:'hidden',backgroundColor:'#fff',borderWidth:1,borderColor:COLORS.line}}>
+ {ad.media_type==='video'?(Platform.OS==='web'?React.createElement('video',{src:ad.media_url,autoPlay:true,muted:true,loop:true,playsInline:true,controls:true,style:{width:'100%',maxHeight:420,display:'block',objectFit:'contain',backgroundColor:'#111'}}):<Pressable onPress={()=>open(ad.media_url)} style={{padding:24}}><Text style={{color:COLORS.red,fontWeight:'700'}}>Play video</Text></Pressable>):<Pressable disabled={!ad.button_url} onPress={()=>open(ad.button_url)} accessibilityRole={ad.button_url?'link':undefined}><Image source={{uri:ad.media_url}} resizeMode="contain" style={{width:'100%',aspectRatio:1.6,backgroundColor:'#111'}}/></Pressable>}
+ {!!(ad.title||ad.description||ad.button_url)&&<View style={{padding:12,gap:6}}>{!!ad.title&&<Text style={{fontSize:18,fontWeight:'800',color:COLORS.text}}>{ad.title}</Text>}{!!ad.description&&<Text style={{color:COLORS.muted}}>{ad.description}</Text>}{!!ad.button_url&&<Pressable accessibilityRole="link" onPress={()=>open(ad.button_url)} style={{backgroundColor:COLORS.red,padding:12,borderRadius:10,alignSelf:'flex-start'}}><Text style={{color:'#fff',fontWeight:'700'}}>{ad.button_text||'Shop Now'}</Text></Pressable>}</View>}
+ </View>)}</View>;
+}
+
 function Store(){
  const {width}=useWindowDimensions();
  const [tab,setTab]=useState('home'),[products,setProducts]=useState([]),[variants,setVariants]=useState([]),[busy,setBusy]=useState(true),[catalogReady,setCatalogReady]=useState(false),[error,setError]=useState('');
@@ -599,6 +630,7 @@ function Store(){
  </>:<>
  {(tab==='home'||tab==='shop')&&<>
  <View style={s.search}><Icon name="search-outline" size={22} color={COLORS.muted}/><TextInput accessibilityLabel="Search sneakers" style={s.searchInput} placeholder="Search sneakers, brands..." placeholderTextColor={COLORS.muted} value={search} onChangeText={setSearch} autoCorrect={false}/>{!!search&&<Pressable onPress={()=>setSearch('')} accessibilityRole="button" accessibilityLabel="Clear search"><Icon name="close-circle" color={COLORS.muted}/></Pressable>}</View>
+ {tab==='home'&&!search.trim()&&!brand&&category==='all'&&<StoreAdvertisements/>}
  {tab==='home'&&!search.trim()&&!brand&&category==='all'&&<View style={s.hero}><View style={s.heroCopy}><Text style={s.heroKicker}>ULTRA COLLECTION</Text><Text style={s.heroTitle}>Step into{'\n'}your style.</Text><Pressable accessibilityRole="button" onPress={()=>{clearCatalogFilters();navigate('shop');}} style={s.heroAction}><Text style={s.heroActionText}>Shop sneakers</Text><Icon name="arrow-forward-outline" color="white" size={17}/></Pressable></View>{heroProduct&&<Pressable accessibilityRole="button" accessibilityLabel={'Explore '+heroProduct.name} onPress={()=>openProduct(heroProduct)} style={s.heroImageWrap}><ProductImage uri={firstImage(heroProduct)} style={s.heroPhoto}/></Pressable>}</View>}
  <View style={s.quickCategories}>{[['all','grid-outline','All'],['men','man-outline','Men'],['women','woman-outline','Women'],['stock','flash-outline','In stock'],['preorder','time-outline','Pre-order']].map(([value,icon,label])=><Pressable key={value} accessibilityRole="button" accessibilityLabel={label==='All'?'All sneakers':label} accessibilityState={{selected:category===value}} onPress={()=>setCategory(value)} style={s.categoryButton}><View style={[s.categoryIcon,category===value&&s.categoryActive]}><Icon name={icon} size={25} color={category===value?COLORS.red:COLORS.text}/></View><Text style={[s.categoryLabel,category===value&&s.red]} numberOfLines={1}>{label}</Text></Pressable>)}</View>
  <View style={s.classification}><View style={s.filterHeading}><Icon name="pricetag-outline" size={18} color={COLORS.red}/><Text style={s.filterTitle}>Shop by brand</Text></View><View style={s.brandGrid}><BrandTile compact={width<500} label="All brands" active={!brand} onPress={()=>selectBrand('')}/>{brands.map(b=><BrandTile compact={width<500} key={b.key} brandKey={b.key} label={b.label} active={brand===b.key} onPress={()=>selectBrand(b.key)}/>)}</View>{!!brand&&models.length>0&&<><Text style={s.filterTitle}>{chosenBrand} models</Text><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.brandChips}><Chip label="All models" active={!model} onPress={()=>setModel('')}/>{models.map(m=><Chip key={m.key} label={m.label} active={model===m.key} onPress={()=>setModel(m.key)}/>)}</ScrollView></>}</View>
