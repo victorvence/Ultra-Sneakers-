@@ -20,6 +20,14 @@ const imageURLs=p=>Array.isArray(p?.image_urls)?p.image_urls.filter(u=>typeof u=
 const firstImage=p=>imageURLs(p)[0];
 const unique=items=>[...new Set(items.filter(x=>typeof x==='string'&&x.trim()))];
 const cartKey=(variantId,kind)=>variantId+':'+kind;
+const cleanLabel=value=>typeof value==='string'?value.trim().replace(/\s+/g,' '):'';
+const categoryKey=value=>cleanLabel(value).toLowerCase();
+const productModel=p=>cleanLabel(p.model)||cleanLabel(p.name);
+function categoryOptions(values){
+ const result=new Map();for(const value of values){const label=cleanLabel(value),key=categoryKey(label);if(key&&!result.has(key))result.set(key,label);}
+ return [...result].map(([key,label])=>({key,label}));
+}
+
 async function allRows(makeQuery){
  const result=[];
  for(let from=0;;from+=500){
@@ -372,7 +380,7 @@ function CheckoutScreen({session,cart,config,configBusy,configError,refreshConfi
 function Store(){
  const {width}=useWindowDimensions();
  const [tab,setTab]=useState('home'),[products,setProducts]=useState([]),[variants,setVariants]=useState([]),[busy,setBusy]=useState(true),[catalogReady,setCatalogReady]=useState(false),[error,setError]=useState('');
- const [search,setSearch]=useState(''),[brand,setBrand]=useState('All'),[category,setCategory]=useState('all'),[sort,setSort]=useState('featured'),[favorites,setFavorites]=useState([]),[cart,setCart]=useState([]),[hydrated,setHydrated]=useState(false);
+ const [search,setSearch]=useState(''),[brand,setBrand]=useState(''),[model,setModel]=useState(''),[category,setCategory]=useState('all'),[sort,setSort]=useState('featured'),[favorites,setFavorites]=useState([]),[cart,setCart]=useState([]),[hydrated,setHydrated]=useState(false);
  const [selectedProduct,setSelectedProduct]=useState(null),[photo,setPhoto]=useState(0),[gender,setGender]=useState(''),[color,setColor]=useState(''),[variantId,setVariantId]=useState(''),[fulfillment,setFulfillment]=useState('stock'),[quantity,setQuantity]=useState(1),[detailMsg,setDetailMsg]=useState('');
  const [session,setSession]=useState(null),[authReady,setAuthReady]=useState(!db),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[register,setRegister]=useState(false),[authBusy,setAuthBusy]=useState(false),[authMsg,setAuthMsg]=useState('');
  const [orders,setOrders]=useState([]),[orderLoading,setOrderLoading]=useState(false),[orderError,setOrderError]=useState('');
@@ -382,16 +390,22 @@ function Store(){
  const productMap=useMemo(()=>new Map(products.map(p=>[p.id,p])),[products]);
  const variantMap=useMemo(()=>new Map(variants.map(v=>[v.id,v])),[variants]);
  const variantsByProduct=useMemo(()=>{const m=new Map();for(const v of variants){if(!m.has(v.product_id))m.set(v.product_id,[]);m.get(v.product_id).push(v);}return m;},[variants]);
- const brands=useMemo(()=>['All',...unique(products.map(p=>p.brand)).sort()],[products]);
+ const brands=useMemo(()=>categoryOptions(['Nike','Adidas',...products.map(p=>p.brand).sort((a,b)=>String(a||'').localeCompare(String(b||'')))]),[products]);
+ const models=useMemo(()=>brand?categoryOptions(products.filter(p=>categoryKey(p.brand)===brand).map(productModel).sort((a,b)=>a.localeCompare(b,'en',{numeric:true}))):[],[products,brand]);
+ const chosenBrand=brands.find(b=>b.key===brand)?.label||'';
+ const chosenModel=models.find(m=>m.key===model)?.label||'';
+ useEffect(()=>{if(brand&&!brands.some(b=>b.key===brand)){setBrand('');setModel('');}else if(model&&!models.some(m=>m.key===model))setModel('');},[brand,model,brands,models]);
+ function selectBrand(key){setBrand(key);setModel('');setSearch('');setCategory('all');}
+ function clearCatalogFilters(){setBrand('');setModel('');setSearch('');setCategory('all');setSort('featured');}
  const catalog=useMemo(()=>{
   const matches=products.filter(p=>{
    const rows=variantsByProduct.get(p.id)||[];
    const includesGender=(v,g)=>[g,'unisex'].includes(String(v.gender||'').toLowerCase());
    const matching=category==='all'||rows.some(v=>category==='men'?includesGender(v,'men'):category==='women'?includesGender(v,'women'):category==='stock'?v.stock>0:v.allow_preorder);
-   return matching&&(brand==='All'||p.brand===brand)&&[p.name,p.brand,p.model].some(x=>String(x||'').toLowerCase().includes(search.trim().toLowerCase()));
+   return matching&&(!brand||categoryKey(p.brand)===brand)&&(!model||categoryKey(productModel(p))===model)&&[p.name,p.brand,p.model].some(x=>String(x||'').toLowerCase().includes(search.trim().toLowerCase()));
   });
   return sort==='low'?matches.sort((a,b)=>a.price_cents-b.price_cents):sort==='high'?matches.sort((a,b)=>b.price_cents-a.price_cents):matches;
- },[products,variantsByProduct,brand,search,category,sort]);
+ },[products,variantsByProduct,brand,model,search,category,sort]);
  const heroProduct=products.find(firstImage);
  const count=cart.reduce((n,l)=>n+l.quantity,0);
  const detail=productMap.get(selectedProduct);
@@ -476,6 +490,7 @@ function Store(){
  function navigate(next,preserveCheckoutIntent=false){
   if(navigationLock.current)return;
   if(!preserveCheckoutIntent)checkoutRedirect.current=false;
+  if(next==='home')clearCatalogFilters();
   setSelectedProduct(null);setTab(next);scroll.current?.scrollTo({y:0,animated:false});
  }
  function openCheckout(){
@@ -540,7 +555,7 @@ function Store(){
  function counter(value,onMinus,onPlus,canPlus,canMinus=true){return <View style={s.counter}><Pressable accessibilityRole="button" accessibilityLabel="Decrease quantity" onPress={onMinus} disabled={!canMinus} style={[s.counterButton,!canMinus&&s.disabled]}><Icon name="remove" size={19}/></Pressable><Text style={s.counterText}>{value}</Text><Pressable accessibilityRole="button" accessibilityLabel="Increase quantity" onPress={onPlus} disabled={!canPlus} style={[s.counterButton,!canPlus&&s.disabled]}><Icon name="add" size={19}/></Pressable></View>;}
  const heading=detail?'Product details':({home:'Discover',shop:'Shop sneakers',favorites:'Favorites',bag:'Shopping bag',checkout:'Checkout',account:'My account'}[tab]);
  return <SafeAreaView style={s.safe} edges={['top','bottom']}><StatusBar style="dark"/>
- <View style={s.header}><Pressable accessibilityRole="button" accessibilityLabel="Ultra Sneakers home" style={s.brandLockup} onPress={()=>{setSearch('');setBrand('All');setCategory('all');navigate('home');}}><View style={s.brandMark}><Text style={s.brandMarkLetter}>U</Text></View><View><Text style={s.wordmark}>ULTRA <Text style={s.red}>SNEAKERS</Text></Text><Text style={s.logoSub}>SNEAKER MARKETPLACE</Text></View></Pressable><Pressable accessibilityRole="button" accessibilityLabel={'Shopping bag, '+count+' items'} style={s.headerBag} onPress={()=>navigate('bag')}><Icon name="bag-handle-outline" size={25}/>{count>0&&<View style={s.countBadge}><Text style={s.countBadgeText}>{count>99?'99+':count}</Text></View>}</Pressable></View>
+ <View style={s.header}><Pressable accessibilityRole="button" accessibilityLabel="Ultra Sneakers home" style={s.brandLockup} onPress={()=>navigate('home')}><View style={s.brandMark}><Text style={s.brandMarkLetter}>U</Text></View><View><Text style={s.wordmark}>ULTRA <Text style={s.red}>SNEAKERS</Text></Text><Text style={s.logoSub}>SNEAKER MARKETPLACE</Text></View></Pressable><Pressable accessibilityRole="button" accessibilityLabel={'Shopping bag, '+count+' items'} style={s.headerBag} onPress={()=>navigate('bag')}><Icon name="bag-handle-outline" size={25}/>{count>0&&<View style={s.countBadge}><Text style={s.countBadgeText}>{count>99?'99+':count}</Text></View>}</Pressable></View>
  <KeyboardAvoidingView style={{flex:1}} behavior={Platform.OS==='ios'?'padding':undefined}>
  <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" refreshControl={Platform.OS==='web'?undefined:<RefreshControl refreshing={tab==='checkout'?configBusy:busy} onRefresh={tab==='checkout'?loadCheckoutConfig:loadCatalog} tintColor={COLORS.red}/>} contentContainerStyle={s.page}>
  {detail?<><Pressable onPress={()=>{setSelectedProduct(null);scroll.current?.scrollTo({y:0,animated:false});}} style={s.back}><Icon name="chevron-back" size={20}/><Text style={s.muted}>Back to {tab==='favorites'?'favorites':'collection'}</Text></Pressable>
@@ -558,11 +573,11 @@ function Store(){
  </>:<>
  {(tab==='home'||tab==='shop')&&<>
  <View style={s.search}><Icon name="search-outline" size={22} color={COLORS.muted}/><TextInput accessibilityLabel="Search sneakers" style={s.searchInput} placeholder="Search sneakers, brands..." placeholderTextColor={COLORS.muted} value={search} onChangeText={setSearch} autoCorrect={false}/>{!!search&&<Pressable onPress={()=>setSearch('')} accessibilityRole="button" accessibilityLabel="Clear search"><Icon name="close-circle" color={COLORS.muted}/></Pressable>}</View>
- {tab==='home'&&!search.trim()&&<View style={s.hero}><View style={s.heroCopy}><Text style={s.heroKicker}>ULTRA COLLECTION</Text><Text style={s.heroTitle}>Step into{'\n'}your style.</Text><Pressable accessibilityRole="button" onPress={()=>{setCategory('all');setBrand('All');navigate('shop');}} style={s.heroAction}><Text style={s.heroActionText}>Shop sneakers</Text><Icon name="arrow-forward-outline" color="white" size={17}/></Pressable></View>{heroProduct&&<Pressable accessibilityRole="button" accessibilityLabel={'Explore '+heroProduct.name} onPress={()=>openProduct(heroProduct)} style={s.heroImageWrap}><ProductImage uri={firstImage(heroProduct)} style={s.heroPhoto}/></Pressable>}</View>}
+ {tab==='home'&&!search.trim()&&!brand&&category==='all'&&<View style={s.hero}><View style={s.heroCopy}><Text style={s.heroKicker}>ULTRA COLLECTION</Text><Text style={s.heroTitle}>Step into{'\n'}your style.</Text><Pressable accessibilityRole="button" onPress={()=>{clearCatalogFilters();navigate('shop');}} style={s.heroAction}><Text style={s.heroActionText}>Shop sneakers</Text><Icon name="arrow-forward-outline" color="white" size={17}/></Pressable></View>{heroProduct&&<Pressable accessibilityRole="button" accessibilityLabel={'Explore '+heroProduct.name} onPress={()=>openProduct(heroProduct)} style={s.heroImageWrap}><ProductImage uri={firstImage(heroProduct)} style={s.heroPhoto}/></Pressable>}</View>}
  <View style={s.quickCategories}>{[['all','grid-outline','All'],['men','man-outline','Men'],['women','woman-outline','Women'],['stock','flash-outline','In stock'],['preorder','time-outline','Pre-order']].map(([value,icon,label])=><Pressable key={value} accessibilityRole="button" accessibilityLabel={label==='All'?'All sneakers':label} accessibilityState={{selected:category===value}} onPress={()=>setCategory(value)} style={s.categoryButton}><View style={[s.categoryIcon,category===value&&s.categoryActive]}><Icon name={icon} size={25} color={category===value?COLORS.red:COLORS.text}/></View><Text style={[s.categoryLabel,category===value&&s.red]} numberOfLines={1}>{label}</Text></Pressable>)}</View>
- {brands.length>1&&<ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.brandChips}>{brands.map(b=><Chip key={b} label={b==='All'?'All brands':b} active={brand===b} onPress={()=>setBrand(b)}/>)}</ScrollView>}
- <View style={s.sectionRow}><View style={{flex:1,gap:2}}><Text style={s.h2}>{tab==='home'?'Discover sneakers':'Shop sneakers'}</Text><Text style={s.small}>{catalog.length} {catalog.length===1?'product':'products'}</Text></View><Pressable accessibilityRole="button" accessibilityLabel={'Sort: '+(sort==='featured'?'Featured':sort==='low'?'Price low to high':'Price high to low')} onPress={()=>setSort(v=>v==='featured'?'low':v==='low'?'high':'featured')} style={s.sortButton}><Icon name="swap-vertical-outline" size={18} color={COLORS.text}/><Text style={s.sortText}>{sort==='featured'?'Sort':sort==='low'?'Price ↑':'Price ↓'}</Text></Pressable><Pressable accessibilityRole="button" accessibilityLabel="Refresh collection" disabled={busy} onPress={loadCatalog} style={s.refreshIcon}>{busy?<ActivityIndicator size="small" color={COLORS.red}/>:<Icon name="refresh-outline" size={20} color={COLORS.muted}/>}</Pressable></View>
- {busy&&!catalogReady?<ActivityIndicator color={COLORS.red} size="large"/>:error&&!catalogReady?<Empty icon="cloud-offline-outline" title="Unable to load catalog" description={error} button="Try again" onPress={loadCatalog}/>:catalog.length?productGrid(catalog):<Empty icon="search-outline" title="No products found" description="Try another search or check back when new sneakers become available." button="Reset filters" onPress={()=>{setBrand('All');setSearch('');setCategory('all');setSort('featured');}}/>}
+ <View style={s.classification}><View style={s.filterHeading}><Icon name="pricetag-outline" size={18} color={COLORS.red}/><Text style={s.filterTitle}>Shop by brand</Text></View><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.brandChips}><Chip label="All brands" active={!brand} onPress={()=>selectBrand('')}/>{brands.map(b=><Chip key={b.key} label={b.label} active={brand===b.key} onPress={()=>selectBrand(b.key)}/>)}</ScrollView>{!!brand&&models.length>0&&<><Text style={s.filterTitle}>{chosenBrand} models</Text><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.brandChips}><Chip label="All models" active={!model} onPress={()=>setModel('')}/>{models.map(m=><Chip key={m.key} label={m.label} active={model===m.key} onPress={()=>setModel(m.key)}/>)}</ScrollView></>}</View>
+ <View style={s.sectionRow}><View style={{flex:1,gap:2}}><Text style={s.h2}>{chosenModel||chosenBrand||(tab==='home'?'Discover sneakers':'Shop sneakers')}</Text><Text style={s.small}>{catalog.length} {catalog.length===1?'product':'products'}</Text></View><Pressable accessibilityRole="button" accessibilityLabel={'Sort: '+(sort==='featured'?'Featured':sort==='low'?'Price low to high':'Price high to low')} onPress={()=>setSort(v=>v==='featured'?'low':v==='low'?'high':'featured')} style={s.sortButton}><Icon name="swap-vertical-outline" size={18} color={COLORS.text}/><Text style={s.sortText}>{sort==='featured'?'Sort':sort==='low'?'Price ↑':'Price ↓'}</Text></Pressable><Pressable accessibilityRole="button" accessibilityLabel="Refresh collection" disabled={busy} onPress={loadCatalog} style={s.refreshIcon}>{busy?<ActivityIndicator size="small" color={COLORS.red}/>:<Icon name="refresh-outline" size={20} color={COLORS.muted}/>}</Pressable></View>
+ {busy&&!catalogReady?<ActivityIndicator color={COLORS.red} size="large"/>:error&&!catalogReady?<Empty icon="cloud-offline-outline" title="Unable to load catalog" description={error} button="Try again" onPress={loadCatalog}/>:catalog.length?productGrid(catalog):<Empty icon="search-outline" title="No products found" description={chosenBrand&&!models.length?'No '+chosenBrand+' sneakers are available yet.':'Try another search or check back when new sneakers become available.'} button="Reset filters" onPress={clearCatalogFilters}/>}
  {!!error&&catalogReady&&<Text style={s.notice}>Refresh failed. Showing last loaded catalog.</Text>}
  </>}
  {tab==='favorites'&&<><Text style={s.h1}>{heading}</Text>{products.filter(p=>favorites.includes(p.id)).length?productGrid(products.filter(p=>favorites.includes(p.id))):<Empty icon="heart-outline" title="Save your favorites" description="Tap the heart on any sneaker to add it here." button="Explore collection" onPress={()=>navigate('shop')}/>}</>}
@@ -633,6 +648,9 @@ const s=StyleSheet.create({
  categoryIcon:{height:47,width:47,borderRadius:15,backgroundColor:COLORS.card,borderWidth:1,borderColor:COLORS.line,alignItems:'center',justifyContent:'center'},
  categoryActive:{backgroundColor:'#ffe8ed',borderColor:'#edb6c2'},
  categoryLabel:{fontSize:11,fontWeight:'700',color:COLORS.text,textAlign:'center'},
+ classification:{backgroundColor:COLORS.card,borderWidth:1,borderColor:COLORS.line,borderRadius:13,padding:10,gap:8},
+ filterHeading:{flexDirection:'row',alignItems:'center',gap:6},
+ filterTitle:{color:COLORS.text,fontWeight:'800',fontSize:13},
  brandChips:{flexDirection:'row',gap:7,paddingVertical:1},
  chips:{flexDirection:'row',flexWrap:'wrap',gap:8,paddingVertical:3},
  chip:{backgroundColor:COLORS.card,borderWidth:1,borderColor:COLORS.line,borderRadius:10,paddingVertical:10,paddingHorizontal:13},
