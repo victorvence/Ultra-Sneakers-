@@ -31,6 +31,8 @@ function localDate(value) {
 }
 
 export default function AdvertisementsPage() {
+  const [hero,setHero]=useState({title:'Step into your style.',subtitle:'ULTRA COLLECTION',color:'#ffe7eb',media_url:'',button_text:'Shop sneakers',button_url:'',id:null});
+  const [heroBusy,setHeroBusy]=useState(false);
   const [authorized, setAuthorized] = useState(false);
   const [loading, setLoading] = useState(true);
   const [items, setItems] = useState([]);
@@ -48,7 +50,10 @@ export default function AdvertisementsPage() {
       .order('created_at', { ascending: false });
 
     if (error) throw error;
-    setItems(data || []);
+    const rows=data||[];
+    setItems(rows.filter(x=>x.sort_order!==2147483000));
+    const h=rows.filter(x=>x.sort_order===2147483000).sort((a,b)=>String(b.updated_at).localeCompare(String(a.updated_at)))[0];
+    if(h){let meta={};try{meta=JSON.parse(h.description||'{}');}catch{}setHero({id:h.id,title:h.title||'',subtitle:meta.subtitle||'ULTRA COLLECTION',color:meta.color||'#ffe7eb',media_url:h.media_url||'',button_text:h.button_text||'Shop sneakers',button_url:h.button_url||''});}
   }
 
   useEffect(() => {
@@ -102,6 +107,20 @@ export default function AdvertisementsPage() {
     };
   }, []);
 
+  async function uploadHero(e){
+    const file=e.target.files?.[0];if(!file||heroBusy)return;
+    if(!['image/jpeg','image/png','image/webp','image/gif'].includes(file.type)||file.size>50*1024*1024){setError('Choose a JPG, PNG, WEBP or GIF under 50 MB.');return;}
+    setHeroBusy(true);setError('');
+    try{const path=crypto.randomUUID()+'-'+file.name.replace(/[^a-zA-Z0-9._-]/g,'_');const {error}=await supabase.storage.from('advertisements').upload(path,file,{contentType:file.type});if(error)throw error;const {data}=supabase.storage.from('advertisements').getPublicUrl(path);setHero(h=>({...h,media_url:data.publicUrl}));}catch(err){setError(err.message);}finally{setHeroBusy(false);e.target.value='';}
+  }
+  async function saveHero(e){
+    e.preventDefault();if(heroBusy)return;setError('');setMessage('');
+    if(!hero.media_url){setError('Upload a homepage banner image first.');return;}
+    const link=hero.button_url.trim();
+    if(link&&!/^https?:\/\//i.test(link)&&!(link.startsWith('/')&&!link.startsWith('//')&&!link.includes('\\'))){setError('Use an HTTPS or internal store link.');return;}
+    setHeroBusy(true);
+    try{const payload={title:hero.title.trim(),description:JSON.stringify({subtitle:hero.subtitle,color:hero.color}),media_type:'image',media_url:hero.media_url,button_text:hero.button_text,button_url:link||null,active:true,sort_order:2147483000,starts_at:null,ends_at:null,updated_at:new Date().toISOString()};const q=hero.id?supabase.from('advertisements').update(payload).eq('id',hero.id):supabase.from('advertisements').insert(payload);const {data,error}=await q.select('id').single();if(error)throw error;setHero(h=>({...h,id:data.id}));setMessage('Homepage banner published.');}catch(err){setError(err.message);}finally{setHeroBusy(false);}
+  }
   function change(name, value) {
     setForm(previous => ({
       ...previous,
@@ -230,7 +249,7 @@ export default function AdvertisementsPage() {
         button_text: form.button_text,
         button_url: link || null,
         active: form.active,
-        sort_order: Number(form.sort_order) || 0,
+        sort_order: Math.max(0,Math.min(2147482999,Math.trunc(Number(form.sort_order)||0))),
         starts_at: form.starts_at
           ? new Date(form.starts_at).toISOString()
           : null,
@@ -406,6 +425,21 @@ export default function AdvertisementsPage() {
         <div className="ads-success">{message}</div>
       )}
 
+      <form className="ads-card" id="homepage-banner" onSubmit={saveHero}>
+        <h2>Homepage Banner</h2>
+        <p>Customize the main store banner independently of promotions.</p>
+        <fieldset disabled={heroBusy}>
+        {[['subtitle','Subtitle'],['title','Main title'],['button_text','Button text'],['button_url','Destination URL']].map(([key,label])=><label key={key}>{label}<input value={hero[key]} onChange={e=>setHero(h=>({...h,[key]:e.target.value}))}/></label>)}
+        <label>Background color</label>
+        <div style={{display:'flex',gap:10,flexWrap:'wrap'}}>{['#ffe7eb','#dbeafe','#dcfce7','#ffffff','#fef3c7'].map(color=><button key={color} type="button" aria-label={color} aria-pressed={hero.color===color} onClick={()=>setHero(h=>({...h,color}))} style={{width:36,height:36,borderRadius:18,background:color,border:hero.color===color?'3px solid #ff365e':'1px solid #777'}}/>)}</div>
+        <label className="ads-upload">Upload Banner Image<input type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={uploadHero}/></label>
+        <div style={{display:'flex',alignItems:'center',gap:12,background:hero.color,color:'#171922',padding:14,borderRadius:14}}>
+          <div style={{flex:1,minWidth:0}}><small style={{color:'#bc2445'}}>{hero.subtitle}</small><h3 style={{overflowWrap:'anywhere'}}>{hero.title}</h3><span style={{background:'#bc2445',color:'white',padding:8,borderRadius:8,display:'inline-block'}}>{hero.button_text}</span></div>
+          {hero.media_url&&<img src={hero.media_url} alt="Banner preview" style={{width:'44%',aspectRatio:'1',objectFit:'contain',borderRadius:12}}/>}
+        </div>
+        <button className="ads-primary" type="submit">{heroBusy?'Please wait...':'Save & Publish Homepage Banner'}</button>
+        </fieldset>
+      </form>
       <div className="ads-stats">
         <div>
           <strong>{items.length}</strong>
