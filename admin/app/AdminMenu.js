@@ -3,7 +3,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { createClient } from '@supabase/supabase-js';
 
@@ -28,6 +28,7 @@ const modules = [
 
 export default function AdminMenu() {
   const pathname = usePathname();
+  const router = useRouter();
 
   const [open, setOpen] = useState(false);
   const [authorized, setAuthorized] = useState(false);
@@ -83,6 +84,11 @@ export default function AdminMenu() {
   useEffect(() => {
     setOpen(false);
   }, [pathname]);
+
+  useEffect(() => {
+    if (!authorized || !open) return;
+    modules.filter(item => item.ready).forEach(item => router.prefetch(item.path));
+  }, [authorized, open, router]);
 
   async function logout() {
     setError('');
@@ -190,6 +196,7 @@ export default function AdminMenu() {
                 <Link
                   key={item.name}
                   href={item.path}
+                  prefetch={true}
                   onClick={() => setOpen(false)}
                   className={
                     'us-nav-item ' +
