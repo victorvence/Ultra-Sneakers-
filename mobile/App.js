@@ -1,6 +1,6 @@
 import 'react-native-url-polyfill/auto';
 import React,{useEffect,useState,useMemo,useRef} from 'react';
-import {ActivityIndicator,Alert,AppState,Image,KeyboardAvoidingView,Linking,Platform,Pressable,RefreshControl,ScrollView,StyleSheet,Text,TextInput,View,useWindowDimensions} from 'react-native';
+import {ActivityIndicator,Alert,AppState,Image,Modal,KeyboardAvoidingView,Linking,Platform,Pressable,RefreshControl,ScrollView,StyleSheet,Text,TextInput,View,useWindowDimensions} from 'react-native';
 import {SafeAreaProvider,SafeAreaView} from 'react-native-safe-area-context';
 import {StatusBar} from 'expo-status-bar';
 import {Ionicons} from '@expo/vector-icons';
@@ -116,6 +116,21 @@ function ProductImage({uri,style}){
  useEffect(()=>fail(false),[uri]);
  return uri&&!failed?<Image source={{uri}} style={style} resizeMode="contain" onError={()=>fail(true)}/>:<View style={[style,s.noImage]}><Icon name="image-outline" size={30} color={COLORS.muted}/><Text style={s.small}>Photo unavailable</Text></View>;
 }
+function ProductGallery({images,photo,setPhoto,name}){
+ const [open,O]=useState(false);
+ const {width,height}=useWindowDimensions();
+ const gallery=useRef(null);
+ const [zoom,Z]=useState(false);
+ const index=Math.max(0,Math.min(photo,images.length-1));
+ function move(i){const n=Math.max(0,Math.min(i,images.length-1));Z(false);setPhoto(n);gallery.current?.scrollTo({x:n*width,animated:true});}
+ useEffect(()=>{if(!open||Platform.OS!=='web')return;function key(e){if(e.key==='Escape')O(false);if(e.key==='ArrowRight')move(index+1);if(e.key==='ArrowLeft')move(index-1);}document.addEventListener('keydown',key);return()=>document.removeEventListener('keydown',key);},[open,index,width]);
+ return <><Pressable accessibilityRole="button" accessibilityLabel="Open product photo full screen" disabled={!images.length} onPress={()=>{Z(false);O(true);}}><ProductImage uri={images[index]} style={s.detailPhoto}/>{!!images.length&&<View pointerEvents="none" style={{position:'absolute',bottom:12,right:12,backgroundColor:'#171922bb',borderRadius:20,padding:9}}><Ionicons name="expand-outline" size={22} color="white"/></View>}</Pressable>
+ <Modal visible={open} animationType="fade" presentationStyle="fullScreen" onRequestClose={()=>O(false)}><SafeAreaView style={{flex:1,backgroundColor:'#08080b'}}><View style={{flexDirection:'row',alignItems:'center',padding:14,gap:12}}><Pressable accessibilityLabel="Close gallery" onPress={()=>O(false)} style={{padding:10}}><Ionicons name="close" size={30} color="white"/></Pressable><Text numberOfLines={1} style={{color:'white',flex:1,fontWeight:'700'}}>{name}</Text><Text style={{color:'white'}}>{index+1} / {images.length}</Text></View>
+ <View style={{flex:1,minHeight:0}}>{zoom?<ScrollView horizontal contentContainerStyle={{alignItems:'center'}}><ScrollView contentContainerStyle={{alignItems:'center',justifyContent:'center'}}><Image source={{uri:images[index]}} resizeMode="contain" style={{width:width*2,height:Math.max(200,height-180)*2}}/></ScrollView></ScrollView>:<ScrollView ref={gallery} horizontal pagingEnabled showsHorizontalScrollIndicator={false} onLayout={()=>gallery.current?.scrollTo({x:index*width,animated:false})} onMomentumScrollEnd={e=>setPhoto(Math.max(0,Math.min(images.length-1,Math.round(e.nativeEvent.contentOffset.x/width))))} style={{flex:1}}>{images.map((uri,i)=><View key={uri+i} style={{width,flex:1,justifyContent:'center'}}><ProductImage uri={uri} style={{width:'100%',height:'100%'}}/></View>)}</ScrollView>}</View>
+ <View style={{flexDirection:'row',justifyContent:'space-between',alignItems:'center',padding:12}}><Pressable accessibilityLabel="Previous photo" disabled={index===0} onPress={()=>move(index-1)} style={{padding:10,opacity:index===0?.3:1}}><Ionicons name="chevron-back" size={28} color="white"/></Pressable><Pressable accessibilityLabel={zoom?'Reset zoom':'Zoom image'} onPress={()=>Z(!zoom)} style={{padding:10}}><Ionicons name={zoom?'remove-circle-outline':'add-circle-outline'} size={28} color="white"/></Pressable><Pressable accessibilityLabel="Next photo" disabled={index===images.length-1} onPress={()=>move(index+1)} style={{padding:10,opacity:index===images.length-1?.3:1}}><Ionicons name="chevron-forward" size={28} color="white"/></Pressable></View>
+ <ScrollView horizontal style={{flexGrow:0}} contentContainerStyle={{padding:10,gap:8}}>{images.map((uri,i)=><Pressable key={uri+i} accessibilityLabel={'Photo '+(i+1)} onPress={()=>move(i)} style={{borderWidth:2,borderColor:i===index?COLORS.red:'#444',borderRadius:8,overflow:'hidden'}}><ProductImage uri={uri} style={{width:58,height:58,backgroundColor:'white'}}/></Pressable>)}</ScrollView></SafeAreaView></Modal></>;
+}
+
 function Empty({icon,title,description,button,onPress}){
  return <View style={s.empty}><Icon name={icon} size={42} color={COLORS.muted}/><Text style={s.h2}>{title}</Text><Text style={[s.muted,{textAlign:'center'}]}>{description}</Text>{button&&<Action label={button} onPress={onPress}/>}</View>;
 }
@@ -684,7 +699,7 @@ function Store(){
  <KeyboardAvoidingView style={{flex:1}} behavior={Platform.OS==='ios'?'padding':undefined}>
  <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" refreshControl={Platform.OS==='web'?undefined:<RefreshControl refreshing={tab==='checkout'?configBusy:busy} onRefresh={tab==='checkout'?loadCheckoutConfig:loadCatalog} tintColor={COLORS.red}/>} contentContainerStyle={s.page}>
  {detail?<><Pressable onPress={()=>{setSelectedProduct(null);scroll.current?.scrollTo({y:0,animated:false});}} style={s.back}><Icon name="chevron-back" size={20}/><Text style={s.muted}>Back to {tab==='favorites'?'favorites':'collection'}</Text></Pressable>
- <View style={s.detailPhotoWrap}><ProductImage uri={imageURLs(detail)[photo]} style={s.detailPhoto}/><Pressable accessibilityRole="button" accessibilityLabel="Toggle favorite" style={s.heart} onPress={()=>favorite(detail.id)}><Icon name={favorites.includes(detail.id)?'heart':'heart-outline'} color={favorites.includes(detail.id)?COLORS.red:COLORS.text}/></Pressable></View>
+ <View style={s.detailPhotoWrap}><ProductGallery key={detail.id} images={imageURLs(detail)} photo={photo} setPhoto={setPhoto} name={detail.name}/><Pressable accessibilityRole="button" accessibilityLabel="Toggle favorite" style={s.heart} onPress={()=>favorite(detail.id)}><Icon name={favorites.includes(detail.id)?'heart':'heart-outline'} color={favorites.includes(detail.id)?COLORS.red:COLORS.text}/></Pressable></View>
  {imageURLs(detail).length>1&&<ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.thumbnails}>{imageURLs(detail).map((uri,i)=><Pressable accessibilityRole="button" accessibilityLabel={'View photo '+(i+1)} key={uri+i} onPress={()=>setPhoto(i)} style={[s.thumbnail,i===photo&&s.chipActive]}><ProductImage uri={uri} style={s.thumbImage}/></Pressable>)}</ScrollView>}
  <Text style={s.small}>{detail.brand||'ULTRA SNEAKERS'}</Text><Text style={s.detailTitle}>{detail.name}</Text><Text style={s.detailPrice}>{CASH(detail.price_cents)}</Text><View style={s.shippingPanel}><Icon name="car-outline" size={21} color={COLORS.green}/><Text style={[s.muted,{flex:1}]}>{detail.shipping_included?'Shipping included in product price':'Shipping calculated at checkout'}</Text></View>
  {genderOptions.length>0&&<><Text style={s.label}>Category</Text><View style={s.chips}>{genderOptions.map(g=><Chip key={g} label={g} active={gender===g} onPress={()=>changeGender(g)}/>)}</View></>}
