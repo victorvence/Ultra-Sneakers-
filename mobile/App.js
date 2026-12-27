@@ -11,7 +11,7 @@ import * as Crypto from 'expo-crypto';
 const URL=process.env.EXPO_PUBLIC_SUPABASE_URL;
 const KEY=process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY||process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
 const configured=!!URL&&!!KEY;
-const db=configured?createClient(URL,KEY,{auth:{storage:AsyncStorage,persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}}):null;
+const db=configured?createClient(URL,KEY,{auth:{storage:AsyncStorage,persistSession:true,autoRefreshToken:true,detectSessionInUrl:Platform.OS==='web'}}):null;
 const COLORS={bg:'#0c0d10',card:'#181a1f',line:'#303239',text:'#f6f6f7',muted:'#a5a6ae',red:'#dc2643',green:'#71d69c',amber:'#f3be70'};
 const CASH=n=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(Number(n||0)/100);
 const STORAGE='ultra-mobile-cart-v1';
@@ -241,13 +241,18 @@ function CheckoutScreen({session,cart,config,configBusy,configError,refreshConfi
   }
  }
  function discardRetry(){
-  Alert.alert('Discard saved retry ID?','If the previous order was created, a new submission could create another order. Only continue after checking My Orders with the store. This does not cancel an existing order.',[
+  const title='Discard saved retry ID?';
+  const warning='If the previous order was created, a new submission could create another order. Only continue after checking My Orders with the store. This does not cancel an existing order.';
+  const discard=async()=>{
+   if(submitLock.current||!alive.current)return;
+   try{await AsyncStorage.removeItem(retryKey);if(alive.current){setPending(null);setRetryReady(true);setRetryError('');invalidate();}}
+   catch(e){if(alive.current)setMessage(checkoutError(e));}
+  };
+  if(Platform.OS==='web'){
+   if(typeof window!=='undefined'&&window.confirm(title+'\n\n'+warning))discard();
+  }else Alert.alert(title,warning,[
    {text:'Keep retry ID',style:'cancel'},
-   {text:'Discard retry ID',style:'destructive',onPress:async()=>{
-    if(submitLock.current||!alive.current)return;
-    try{await AsyncStorage.removeItem(retryKey);if(alive.current){setPending(null);setRetryReady(true);setRetryError('');invalidate();}}
-    catch(e){if(alive.current)setMessage(checkoutError(e));}
-   }}
+   {text:'Discard retry ID',style:'destructive',onPress:discard}
   ]);
  }
  if(receipt)return <View style={s.checkoutStack}>
@@ -393,6 +398,12 @@ function Store(){
   let keep=true;
   db.auth.getSession().then(({data,error})=>{if(keep){currentUserRef.current=data?.session?.user?.id||null;setSession(data?.session||null);if(error)setAuthMsg(error.message);setAuthReady(true);}}).catch(e=>{if(keep){setAuthReady(true);setAuthMsg(e.message);}});
   const {data:{subscription}}=db.auth.onAuthStateChange((_event,next)=>{if(keep){currentUserRef.current=next?.user?.id||null;setSession(next);setAuthReady(true);}});
+  // On the web Supabase already manages token refresh and tab visibility.
+  if(Platform.OS==='web'){
+   const onVisible=()=>{if(document.visibilityState==='visible'){loadCheckoutConfig();}};
+   if(typeof document!=='undefined')document.addEventListener('visibilitychange',onVisible);
+   return()=>{keep=false;subscription.unsubscribe();if(typeof document!=='undefined')document.removeEventListener('visibilitychange',onVisible);};
+  }
   if(AppState.currentState==='active')db.auth.startAutoRefresh();
   const listener=AppState.addEventListener('change',state=>{if(state==='active'){db.auth.startAutoRefresh();loadCheckoutConfig();}else db.auth.stopAutoRefresh();});
   return()=>{keep=false;subscription.unsubscribe();listener.remove();db.auth.stopAutoRefresh();};
@@ -458,7 +469,7 @@ function Store(){
   if(register&&password.length<8){setAuthMsg('Use a password with at least 8 characters.');return;}
   setAuthBusy(true);setAuthMsg('');
   try{
-   const response=register?await db.auth.signUp({email:mail,password}):await db.auth.signInWithPassword({email:mail,password});
+   const response=register?await db.auth.signUp({email:mail,password,...(Platform.OS==='web'&&typeof window!=='undefined'?{options:{emailRedirectTo:window.location.origin+'/'}}:{})}):await db.auth.signInWithPassword({email:mail,password});
    if(response.error)throw response.error;
    setPassword('');
    if(register&&!response.data.session)setAuthMsg('Check your email to confirm your account, then sign in.');
@@ -480,7 +491,7 @@ function Store(){
  return <SafeAreaView style={s.safe} edges={['top','bottom']}><StatusBar style="light"/>
  <View style={s.header}><Pressable accessibilityRole="button" onPress={()=>navigate('home')}><Text style={s.wordmark}>ULTRA <Text style={s.red}>SNEAKERS</Text></Text><Text style={s.logoSub}>YOUR SNEAKER STORE</Text></Pressable><Pressable accessibilityRole="button" accessibilityLabel={'Shopping bag, '+count+' items'} style={s.headerBag} onPress={()=>navigate('bag')}><Icon name="bag-handle-outline" size={25}/>{count>0&&<View style={s.countBadge}><Text style={s.countBadgeText}>{count>99?'99+':count}</Text></View>}</Pressable></View>
  <KeyboardAvoidingView style={{flex:1}} behavior={Platform.OS==='ios'?'padding':undefined}>
- <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" refreshControl={<RefreshControl refreshing={tab==='checkout'?configBusy:busy} onRefresh={tab==='checkout'?loadCheckoutConfig:loadCatalog} tintColor={COLORS.red}/>} contentContainerStyle={s.page}>
+ <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" refreshControl={Platform.OS==='web'?undefined:<RefreshControl refreshing={tab==='checkout'?configBusy:busy} onRefresh={tab==='checkout'?loadCheckoutConfig:loadCatalog} tintColor={COLORS.red}/>} contentContainerStyle={s.page}>
  {detail?<><Pressable onPress={()=>{setSelectedProduct(null);scroll.current?.scrollTo({y:0,animated:false});}} style={s.back}><Icon name="chevron-back" size={20}/><Text style={s.muted}>Back to {tab==='favorites'?'favorites':'collection'}</Text></Pressable>
  <View style={s.detailPhotoWrap}><ProductImage uri={imageURLs(detail)[photo]} style={s.detailPhoto}/><Pressable accessibilityRole="button" accessibilityLabel="Toggle favorite" style={s.heart} onPress={()=>favorite(detail.id)}><Icon name={favorites.includes(detail.id)?'heart':'heart-outline'} color={favorites.includes(detail.id)?COLORS.red:COLORS.text}/></Pressable></View>
  {imageURLs(detail).length>1&&<ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.thumbnails}>{imageURLs(detail).map((uri,i)=><Pressable accessibilityRole="button" accessibilityLabel={'View photo '+(i+1)} key={uri+i} onPress={()=>setPhoto(i)} style={[s.thumbnail,i===photo&&s.chipActive]}><ProductImage uri={uri} style={s.thumbImage}/></Pressable>)}</ScrollView>}
@@ -499,6 +510,7 @@ function Store(){
  <Text style={s.h1}>{heading}</Text><View style={s.search}><Icon name="search-outline" color={COLORS.muted}/><TextInput style={s.searchInput} placeholder="Search sneakers..." placeholderTextColor={COLORS.muted} value={search} onChangeText={setSearch} autoCorrect={false}/>{!!search&&<Pressable onPress={()=>setSearch('')} accessibilityLabel="Clear search"><Icon name="close-circle" color={COLORS.muted}/></Pressable>}</View>
  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chips}>{brands.map(b=><Chip key={b} label={b} active={brand===b} onPress={()=>setBrand(b)}/>)}</ScrollView>
  <View style={s.sectionRow}><Text style={s.h2}>{tab==='home'?'Featured collection':'All sneakers'}</Text><Text style={s.small}>{catalog.length} products</Text></View>
+ {Platform.OS==='web'&&<Action secondary label={busy?'Refreshing…':'Refresh collection'} icon="refresh-outline" disabled={busy} onPress={loadCatalog}/>}
  {busy&&!catalogReady?<ActivityIndicator color={COLORS.red} size="large"/>:error&&!catalogReady?<Empty icon="cloud-offline-outline" title="Unable to load catalog" description={error} button="Try again" onPress={loadCatalog}/>:catalog.length?productGrid(catalog):<Empty icon="search-outline" title="No products found" description="Try another search or check back when new sneakers become available." button="Reset filters" onPress={()=>{setBrand('All');setSearch('');}}/>}
  {!!error&&catalogReady&&<Text style={s.notice}>Refresh failed. Showing last loaded catalog.</Text>}
  </>}

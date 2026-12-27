@@ -1,0 +1,21 @@
+import { cp, readFile, writeFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
+const root = fileURLToPath(new URL('../', import.meta.url));
+const dist = join(root, 'dist');
+const index = join(dist, 'index.html');
+let html = await readFile(index, 'utf8');
+if (!/<\/head>/i.test(html)) throw new Error('Expected an HTML head in Expo Web export.');
+await cp(join(root, 'web'), dist, {recursive: true});
+if (!html.includes('id="ultra-pwa-meta"')) {
+  html = html.replace(/<\/head>/i, `<meta id="ultra-pwa-meta" name="theme-color" content="#0c0d10" />
+<link rel="manifest" href="/manifest.webmanifest" />
+<link rel="apple-touch-icon" href="/icons/icon-180.png" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<script src="/pwa-register.js" defer></script>
+</head>`);
+}
+html = html.replace(/<title>.*?<\/title>/is, '<title>ULTRA SNEAKERS</title>');
+await writeFile(index, html);
+console.log('Ultra Sneakers PWA manifest, icons and offline notice installed.');
