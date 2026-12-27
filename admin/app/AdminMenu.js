@@ -1,4 +1,5 @@
 
+
 'use client';
 
 import { useState, useEffect } from 'react';
@@ -21,6 +22,7 @@ const modules = [
   { icon: '🚚', name: 'Shipping', path: '/shipping', ready: true },
   { icon: '📊', name: 'Analytics', path: '/analytics', ready: true },
   { icon: '🏷', name: 'Discount Coupons', path: '/coupons', ready: true },
+  { icon: '📢', name: 'Advertising & Promotions', path: '/advertisements', ready: true },
   { icon: '⚙', name: 'Settings', path: '/settings', ready: true }
 ];
 
@@ -502,3 +504,4 @@ export default function AdminMenu() {
     </>
   );
 }
+
