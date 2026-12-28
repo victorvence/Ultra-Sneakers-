@@ -113,8 +113,10 @@ export default function AdminMenu() {
         </button>
 
         <div className="us-header-brand">
-          ULTRA <span>SNEAKERS</span>
-          <small>ADMIN CONTROL CENTER</small>
+          <img src="/ultra-mark.png?v=crystal" alt="" className="us-brand-icon" width="42" height="42" />
+          <div className="us-brand-copy">ULTRA <span>SNEAKERS</span>
+            <small>ADMIN CONTROL CENTER</small>
+          </div>
         </div>
 
         <div className="us-admin-indicator">
@@ -133,7 +135,8 @@ export default function AdminMenu() {
         <aside className="us-admin-sidebar">
           <div className="us-sidebar-top">
             <div className="us-sidebar-brand">
-              ULTRA <span>SNEAKERS</span>
+              <img src="/ultra-mark.png?v=crystal" alt="" className="us-brand-icon" width="42" height="42" />
+              <div className="us-brand-copy">ULTRA <span>SNEAKERS</span></div>
             </div>
 
             <button
@@ -147,7 +150,7 @@ export default function AdminMenu() {
           </div>
 
           <div className="us-admin-profile">
-            <div className="us-avatar">US</div>
+            <img src="/ultra-mark.png?v=crystal" alt="Ultra Sneakers" className="us-avatar" width="46" height="46" />
             <div className="us-profile-info">
               <strong>Administrator</strong>
               <small>{email}</small>
@@ -270,6 +273,27 @@ export default function AdminMenu() {
           cursor: pointer;
         }
 
+        .us-brand-icon {
+          width: 42px;
+          height: 42px;
+          object-fit: contain;
+          background: #100208;
+          border-radius: 11px;
+          flex-shrink: 0;
+        }
+
+        .us-header-brand, .us-sidebar-brand {
+          display: flex;
+          align-items: center;
+          gap: 9px;
+          min-width: 0;
+        }
+
+        .us-brand-copy {
+          min-width: 0;
+          line-height: 1.1;
+        }
+
         .us-header-brand {
           font-size: 19px;
           font-weight: 900;
@@ -369,13 +393,9 @@ export default function AdminMenu() {
           width: 46px;
           height: 46px;
           flex-shrink: 0;
-          background: #e6002d;
+          background: #100208;
           border-radius: 14px;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          font-weight: 900;
-          font-size: 18px;
+          object-fit: contain;
         }
 
         .us-profile-info {

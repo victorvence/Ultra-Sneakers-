@@ -10,7 +10,8 @@ await cp(join(root, 'web'), dist, {recursive: true});
 if (!html.includes('id="ultra-pwa-meta"')) {
   html = html.replace(/<\/head>/i, `<meta id="ultra-pwa-meta" name="theme-color" content="#ffffff" />
 <link rel="manifest" href="/manifest.webmanifest" />
-<link rel="apple-touch-icon" href="/icons/icon-180.png" />
+<link rel="icon" type="image/png" href="/icons/icon-192.png?v=crystal" />
+<link rel="apple-touch-icon" href="/icons/icon-180.png?v=crystal" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 <script src="/pwa-register.js" defer></script>

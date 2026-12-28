@@ -1,6 +1,6 @@
 // The only persistent cache is the offline notice. Never cache account,
 // catalog, payment, checkout, API or other customer data.
-const CACHE = 'ultra-offline-notice-v2';
+const CACHE = 'ultra-offline-notice-v3';
 const OFFLINE = '/offline.html';
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.add(OFFLINE)).then(() => self.skipWaiting()));

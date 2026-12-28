@@ -8,6 +8,11 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import {createClient} from '@supabase/supabase-js';
 import * as Crypto from 'expo-crypto';
 
+const ULTRA_MARK=require('./assets/ultra-mark.png');
+function BrandMark({size=44}){
+ return <Image accessible={false} source={ULTRA_MARK} resizeMode="contain" style={{width:size,height:size,borderRadius:Math.round(size*.26),flexShrink:0,backgroundColor:'#100208'}}/>;
+}
+
 const URL=process.env.EXPO_PUBLIC_SUPABASE_URL;
 const KEY=process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY||process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
 const configured=!!URL&&!!KEY;
@@ -566,7 +571,7 @@ function chatDate(value){
  return d.toLocaleDateString('en-US',{month:'short',day:'numeric',year:d.getFullYear()===today.getFullYear()?undefined:'numeric'});
 }
 function ChatAvatar({small=false}){
- return <View style={[cs.avatar,small&&cs.avatarSmall]}><Text style={[cs.avatarLetter,small&&{fontSize:16}]}>U</Text></View>;
+ return <BrandMark size={small?28:44}/>;
 }
 function ChatButton({icon,label,onPress,disabled=false,primary=false,dark=false}){
  return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{disabled}} onPress={onPress} disabled={disabled} style={({pressed})=>[cs.iconButton,primary&&cs.primaryButton,dark&&cs.darkButton,disabled&&{opacity:.38},pressed&&{opacity:.72}]}><Icon name={icon} size={22} color={primary||dark?'white':COLORS.text}/></Pressable>;
@@ -702,9 +707,6 @@ const cs=StyleSheet.create({
  header:{flexDirection:'row',alignItems:'center',gap:10,paddingHorizontal:12,paddingVertical:12,backgroundColor:'#fff',borderBottomWidth:1,borderBottomColor:'#ebe8ed'},
  iconButton:{width:44,height:44,borderRadius:22,alignItems:'center',justifyContent:'center'},
  primaryButton:{backgroundColor:COLORS.red},darkButton:{backgroundColor:'#27272f'},
- avatar:{width:44,height:44,borderRadius:16,backgroundColor:COLORS.red,alignItems:'center',justifyContent:'center'},
- avatarSmall:{width:28,height:28,borderRadius:11},
- avatarLetter:{fontSize:29,fontStyle:'italic',fontWeight:'900',color:'#fff'},
  headerTitle:{fontSize:15,fontWeight:'800',letterSpacing:.15,color:COLORS.text},headerSubtitle:{fontSize:12,color:'#77717d'},
  privacyIcon:{width:36,height:36,borderRadius:18,backgroundColor:'#fff1f4',alignItems:'center',justifyContent:'center'},
  conversation:{flex:1,minHeight:0,backgroundColor:'#f1f0f4',overflow:'hidden'},
@@ -1034,7 +1036,7 @@ function Store(){
  function counter(value,onMinus,onPlus,canPlus,canMinus=true){return <View style={s.counter}><Pressable accessibilityRole="button" accessibilityLabel="Decrease quantity" onPress={onMinus} disabled={!canMinus} style={[s.counterButton,!canMinus&&s.disabled]}><Icon name="remove" size={19}/></Pressable><Text style={s.counterText}>{value}</Text><Pressable accessibilityRole="button" accessibilityLabel="Increase quantity" onPress={onPlus} disabled={!canPlus} style={[s.counterButton,!canPlus&&s.disabled]}><Icon name="add" size={19}/></Pressable></View>;}
  const heading=detail?'Product details':({home:'Discover',shop:'Shop sneakers',favorites:'Favorites',bag:'Shopping cart',checkout:'Checkout',account:'My account'}[tab]);
  return <SafeAreaView style={s.safe} edges={['top','bottom']}><StatusBar style="dark"/>
- <View style={s.header}><Pressable accessibilityRole="button" accessibilityLabel="Ultra Sneakers home" style={s.brandLockup} onPress={()=>navigate('home')}><View style={s.brandMark}><Text style={s.brandMarkLetter}>U</Text></View><View><Text style={s.wordmark}>ULTRA <Text style={s.red}>SNEAKERS</Text></Text><Text style={s.logoSub}>SNEAKER MARKETPLACE</Text></View></Pressable><Pressable accessibilityRole="button" accessibilityLabel={'Shopping cart, '+count+' items'} style={s.headerBag} onPress={()=>navigate('bag')}><Icon name="cart-outline" size={25}/>{count>0&&<View style={s.countBadge}><Text style={s.countBadgeText}>{count>99?'99+':count}</Text></View>}</Pressable></View>
+ <View style={s.header}><Pressable accessibilityRole="button" accessibilityLabel="Ultra Sneakers home" style={s.brandLockup} onPress={()=>navigate('home')}><BrandMark size={44}/><View><Text style={s.wordmark}>ULTRA <Text style={s.red}>SNEAKERS</Text></Text><Text style={s.logoSub}>SNEAKER MARKETPLACE</Text></View></Pressable><Pressable accessibilityRole="button" accessibilityLabel={'Shopping cart, '+count+' items'} style={s.headerBag} onPress={()=>navigate('bag')}><Icon name="cart-outline" size={25}/>{count>0&&<View style={s.countBadge}><Text style={s.countBadgeText}>{count>99?'99+':count}</Text></View>}</Pressable></View>
  <KeyboardAvoidingView style={{flex:1}} behavior={Platform.OS==='ios'?'padding':undefined}>
  <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" refreshControl={Platform.OS==='web'?undefined:<RefreshControl refreshing={tab==='checkout'?configBusy:busy} onRefresh={tab==='checkout'?loadCheckoutConfig:loadCatalog} tintColor={COLORS.red}/>} contentContainerStyle={s.page}>
  {detail?<><Pressable onPress={()=>{setSelectedProduct(null);scroll.current?.scrollTo({y:0,animated:false});}} style={s.back}><Icon name="chevron-back" size={20}/><Text style={s.muted}>Back to {tab==='favorites'?'favorites':'collection'}</Text></Pressable>
@@ -1158,8 +1160,6 @@ const s=StyleSheet.create({
  safe:{flex:1,backgroundColor:COLORS.bg},
  header:{paddingHorizontal:16,paddingVertical:10,borderBottomWidth:1,borderColor:COLORS.line,backgroundColor:COLORS.card,flexDirection:'row',justifyContent:'space-between',alignItems:'center'},
  brandLockup:{flexDirection:'row',alignItems:'center',gap:9},
- brandMark:{width:38,height:38,borderRadius:12,backgroundColor:COLORS.red,alignItems:'center',justifyContent:'center'},
- brandMarkLetter:{fontSize:26,fontWeight:'900',color:'#fff',fontStyle:'italic',letterSpacing:-2},
  wordmark:{color:COLORS.text,fontSize:19,fontWeight:'900',letterSpacing:-.65},red:{color:COLORS.red},
  logoSub:{color:COLORS.muted,fontSize:8,letterSpacing:1.15,marginTop:2,fontWeight:'600'},
  headerBag:{width:44,height:44,backgroundColor:COLORS.bg,borderRadius:15,alignItems:'center',justifyContent:'center',position:'relative'},
