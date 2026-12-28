@@ -1084,7 +1084,7 @@ function Store(){
  </ScrollView></KeyboardAvoidingView>
  {!detail&&tab==='bag'&&hydrated&&cart.length>0&&<View style={s.bagFooter}><View style={s.bagFooterInner}>
  {bagSummaryOpen&&<View style={s.bagBreakdown}><MoneyRow label="Selected products" value={subtotal} currency={bagCurrency}/><Text style={s.small}>{selectedCount>0&&selectedRows.every(shipsFree)?'Shipping included on every selected item.':'Shipping calculated during checkout.'} Taxes and any eligible discount will be confirmed at checkout.</Text>{!!checkoutConfig&&!checkoutConfig.checkout_enabled&&<Text style={s.warning}>Order submission is not open yet. You can still review your selection.</Text>}</View>}
- <View style={s.bagFooterRow}><Pressable accessibilityRole="button" accessibilityLabel="Toggle price breakdown" accessibilityState={{expanded:bagSummaryOpen}} onPress={()=>setBagSummaryOpen(v=>!v)} style={s.bagFooterTotal}><Text style={s.small}>Selected subtotal</Text><View style={{flexDirection:'row',alignItems:'center',gap:4}}><Text style={s.bagFooterPrice}>{catalogReady?bagMoney(subtotal):'—'}</Text><Icon name={bagSummaryOpen?'chevron-down':'chevron-up'} color={COLORS.muted} size={16}/></View></Pressable>
+ <View style={s.bagFooterRow}>{bagCheck(allSelected,toggleAllBag,'Select all items',selectedCount>0&&!allSelected)}<Pressable accessibilityRole="button" accessibilityLabel="Toggle price breakdown" accessibilityState={{expanded:bagSummaryOpen}} onPress={()=>setBagSummaryOpen(v=>!v)} style={s.bagFooterTotal}><Text style={s.small}>Subtotal · {selectedCount} selected</Text><View style={{flexDirection:'row',alignItems:'center',gap:4}}><Text style={s.bagFooterPrice}>{catalogReady?bagMoney(subtotal):'—'}</Text><Icon name={bagSummaryOpen?'chevron-down':'chevron-up'} color={COLORS.muted} size={16}/></View></Pressable>
  <Pressable accessibilityRole="button" disabled={!canCheckout} accessibilityState={{disabled:!canCheckout}} onPress={openCheckout} style={[s.bagCheckout,!canCheckout&&s.disabled]}><Text style={s.bagCheckoutText}>Checkout ({selectedCount})</Text><Icon name="lock-closed-outline" size={17} color="white"/></Pressable></View>
  {paymentNames.length>0&&<Text numberOfLines={1} style={s.bagPayMethods}>Payment options: {paymentNames.join(' · ')}</Text>}
  </View></View>}
@@ -1102,19 +1102,19 @@ const s=StyleSheet.create({
  bagToolbar:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',backgroundColor:COLORS.card,borderRadius:12,paddingHorizontal:10,borderWidth:1,borderColor:COLORS.line},
  bagSelectAll:{flexDirection:'row',alignItems:'center',gap:5},
  bagCheckHit:{width:36,height:44,alignItems:'center',justifyContent:'center'},
- bagCheck:{width:22,height:22,borderRadius:7,borderWidth:1.5,borderColor:'#a5a6af',backgroundColor:COLORS.card,alignItems:'center',justifyContent:'center'},
+ bagCheck:{width:22,height:22,borderRadius:11,borderWidth:1.5,borderColor:'#a5a6af',backgroundColor:COLORS.card,alignItems:'center',justifyContent:'center'},
  bagCheckOn:{backgroundColor:COLORS.red,borderColor:COLORS.red},
  bagFilters:{gap:7,paddingVertical:2},
- bagFilter:{paddingHorizontal:13,paddingVertical:10,borderRadius:9,borderWidth:1,borderColor:COLORS.line,backgroundColor:COLORS.card},
+ bagFilter:{paddingHorizontal:12,paddingVertical:8,borderRadius:20,borderWidth:1,borderColor:COLORS.line,backgroundColor:COLORS.card},
  bagFilterActive:{backgroundColor:COLORS.tint,borderColor:COLORS.red},
  bagFilterText:{fontSize:13,fontWeight:'600',color:COLORS.muted},
  bagFilterTextActive:{color:COLORS.red,fontWeight:'800'},
  bagShippingNotice:{flexDirection:'row',alignItems:'center',gap:8,backgroundColor:'#edf8f0',borderRadius:10,padding:11},
  bagGroupTitle:{fontSize:14,fontWeight:'800',color:COLORS.muted,marginTop:4},
- bagItem:{backgroundColor:COLORS.card,borderRadius:14,borderWidth:1,borderColor:COLORS.line,padding:10,gap:8},
- bagItemSelected:{borderColor:'#e7b2be'},
+ bagItem:{backgroundColor:COLORS.card,borderRadius:8,borderWidth:1,borderColor:COLORS.line,padding:8,gap:6},
+ bagItemSelected:{borderColor:COLORS.line},
  bagItemMain:{flexDirection:'row',alignItems:'center',gap:8},
- bagPhoto:{width:88,height:102,borderRadius:9,backgroundColor:'#f2f2f4'},
+ bagPhoto:{width:96,height:108,borderRadius:6,backgroundColor:'#f2f2f4'},
  bagItemInfo:{flex:1,gap:5,minWidth:0},
  bagItemTop:{flexDirection:'row',alignItems:'flex-start',gap:4},
  bagRemove:{padding:5,minWidth:32,minHeight:32,alignItems:'center',justifyContent:'center'},
@@ -1122,15 +1122,15 @@ const s=StyleSheet.create({
  bagFreeTag:{flexDirection:'row',alignItems:'center',gap:3,backgroundColor:'#edf8f0',borderRadius:5,paddingHorizontal:5,paddingVertical:3},
  bagFreeText:{color:COLORS.green,fontSize:12,fontWeight:'700',flexShrink:1},
  bagStatus:{fontSize:12,fontWeight:'700'},
- bagLinePrice:{color:COLORS.text,fontSize:19,fontWeight:'900'},
+ bagLinePrice:{color:COLORS.red,fontSize:19,fontWeight:'900'},
  bagQuantity:{borderWidth:1,borderColor:COLORS.line,borderRadius:8,flexDirection:'row',alignItems:'center',gap:10,paddingHorizontal:10,minHeight:36,backgroundColor:COLORS.bg},
  bagEta:{flexDirection:'row',alignItems:'center',gap:6,paddingLeft:8},
  bagFooter:{backgroundColor:COLORS.card,borderTopWidth:1,borderColor:COLORS.line},
  bagFooterInner:{width:'100%',maxWidth:1024,alignSelf:'center',paddingHorizontal:16,paddingVertical:10,gap:6},
- bagFooterRow:{flexDirection:'row',alignItems:'center',gap:12},
- bagFooterTotal:{flex:1,minWidth:110,gap:2},
+ bagFooterRow:{flexDirection:'row',alignItems:'center',gap:6},
+ bagFooterTotal:{flex:1,minWidth:85,gap:2},
  bagFooterPrice:{fontSize:23,fontWeight:'900',color:COLORS.red},
- bagCheckout:{flex:1.35,backgroundColor:COLORS.red,borderRadius:12,minHeight:48,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:10,padding:10},
+ bagCheckout:{flex:1.35,backgroundColor:COLORS.red,borderRadius:28,minHeight:48,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:10,padding:10},
  bagCheckoutText:{fontSize:16,fontWeight:'800',color:'white'},
  bagPayMethods:{fontSize:12,color:COLORS.muted,textAlign:'right'},
  bagBreakdown:{gap:8,paddingBottom:10,borderBottomWidth:1,borderColor:COLORS.line},
