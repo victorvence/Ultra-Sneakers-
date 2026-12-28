@@ -7,7 +7,9 @@
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
     "splash": {
-      "backgroundColor": "#090909"
+      "backgroundColor": "#100208",
+      "image": "./assets/ultra-mark.png",
+      "resizeMode": "contain"
     },
     "ios": {
       "supportsTablet": true,
@@ -16,13 +18,15 @@
     "android": {
       "package": "com.ultrasneakers.store",
       "adaptiveIcon": {
-        "backgroundColor": "#090909"
+        "backgroundColor": "#100208",
+        "foregroundImage": "./assets/ultra-icon.png"
       }
     },
     "extra": {
       "eas": {
         "projectId": "68c52247-5350-4a15-a629-b9139526c193"
       }
-    }
+    },
+    "icon": "./assets/ultra-icon.png"
   }
 }
