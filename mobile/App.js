@@ -94,6 +94,8 @@ const WEB_ICONS={
  search:'M10.5 18a7.5 7.5 0 1 0 0-15 7.5 7.5 0 0 0 0 15z M16 16l5 5',
  'close-circle':'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z M9 9l6 6m0-6l-6 6',
  'chevron-back':'M15 5l-7 7 7 7',
+ 'chevron-down':'M5 9l7 7 7-7',
+ 'chevron-up':'M5 15l7-7 7 7',
  'chevron-forward':'M9 5l7 7-7 7',
  'arrow-forward':'M3 12h17m-7-7 7 7-7 7',
  image:'M3 3h18v18H3z M6 15l4-4 4 4 2-2 5 5 M15 7h.01',
@@ -1086,7 +1088,7 @@ function Store(){
  {bagSummaryOpen&&<View style={s.bagBreakdown}><MoneyRow label="Selected products" value={subtotal} currency={bagCurrency}/><Text style={s.small}>{selectedCount>0&&selectedRows.every(shipsFree)?'Shipping included on every selected item.':'Shipping calculated during checkout.'} Taxes and any eligible discount will be confirmed at checkout.</Text>{!!checkoutConfig&&!checkoutConfig.checkout_enabled&&<Text style={s.warning}>Order submission is not open yet. You can still review your selection.</Text>}</View>}
  <View style={s.bagFooterRow}>{bagCheck(allSelected,toggleAllBag,'Select all items',selectedCount>0&&!allSelected)}<Pressable accessibilityRole="button" accessibilityLabel="Toggle price breakdown" accessibilityState={{expanded:bagSummaryOpen}} onPress={()=>setBagSummaryOpen(v=>!v)} style={s.bagFooterTotal}><Text style={s.small}>Subtotal · {selectedCount} selected</Text><View style={{flexDirection:'row',alignItems:'center',gap:4}}><Text style={s.bagFooterPrice}>{catalogReady?bagMoney(subtotal):'—'}</Text><Icon name={bagSummaryOpen?'chevron-down':'chevron-up'} color={COLORS.muted} size={16}/></View></Pressable>
  <Pressable accessibilityRole="button" disabled={!canCheckout} accessibilityState={{disabled:!canCheckout}} onPress={openCheckout} style={[s.bagCheckout,!canCheckout&&s.disabled]}><Text style={s.bagCheckoutText}>Checkout ({selectedCount})</Text><Icon name="lock-closed-outline" size={17} color="white"/></Pressable></View>
- {paymentNames.length>0&&<Text numberOfLines={1} style={s.bagPayMethods}>Payment options: {paymentNames.join(' · ')}</Text>}
+ {paymentNames.length>0&&<Text style={s.bagPayMethods}>Payment options: {paymentNames.join(' · ')}</Text>}
  </View></View>}
  <Modal transparent visible={!!quantityRow&&!detail&&tab==='bag'} animationType="fade" onRequestClose={()=>setQuantityLine(null)}><View style={s.bagModalOverlay}><Pressable style={StyleSheet.absoluteFill} accessibilityLabel="Close quantity picker" onPress={()=>setQuantityLine(null)}/><View style={s.bagModal}><View style={s.sectionRow}><Text style={s.h2}>Select quantity</Text><Pressable accessibilityRole="button" accessibilityLabel="Close quantity picker" onPress={()=>setQuantityLine(null)} style={s.bagRemove}><Icon name="close" size={24}/></Pressable></View><Text style={s.muted}>{quantityRow?.p?.name||''}</Text><ScrollView style={{maxHeight:300}} contentContainerStyle={{gap:6,paddingVertical:4}}>{Array.from({length:quantityLimit},(_,i)=>i+1).map(n=><Pressable key={n} accessibilityRole="radio" accessibilityState={{checked:quantityRow?.quantity===n}} onPress={()=>setBagQuantity(quantityRow,n)} style={[s.bagQuantityOption,quantityRow?.quantity===n&&s.bagFilterActive]}><Text style={s.label}>{n}</Text>{quantityRow?.quantity===n&&<Icon name="checkmark-circle" color={COLORS.red}/>}</Pressable>)}</ScrollView></View></View></Modal>
  <View style={s.nav}>{[['home','home','Home'],['shop','grid','Shop'],['favorites','heart','Favorites'],['bag','cart','Cart'],['account','person','Account']].map(([value,icon,label])=><Pressable key={value} accessibilityRole="tab" accessibilityState={{selected:tab===value||(tab==='checkout'&&value==='bag')}} onPress={()=>navigate(value)} style={s.navButton}><View style={[s.navIcon, (tab===value||(tab==='checkout'&&value==='bag'))&&s.navIconActive]}><Icon name={tab===value||(tab==='checkout'&&value==='bag')?icon:icon+'-outline'} size={23} color={tab===value||(tab==='checkout'&&value==='bag')?COLORS.red:COLORS.muted}/>{value==='bag'&&count>0&&<View style={s.navBadge}><Text style={s.countBadgeText}>{count>99?'99+':count}</Text></View>}</View><Text style={[s.navLabel,(tab===value||(tab==='checkout'&&value==='bag'))&&s.red]}>{label}</Text></Pressable>)}</View>
@@ -1109,13 +1111,13 @@ const s=StyleSheet.create({
  bagFilterActive:{backgroundColor:COLORS.tint,borderColor:COLORS.red},
  bagFilterText:{fontSize:13,fontWeight:'600',color:COLORS.muted},
  bagFilterTextActive:{color:COLORS.red,fontWeight:'800'},
- bagShippingNotice:{flexDirection:'row',alignItems:'center',gap:8,backgroundColor:'#edf8f0',borderRadius:10,padding:11},
+ bagShippingNotice:{flexDirection:'row',alignItems:'center',gap:6,backgroundColor:'#edf8f0',borderRadius:6,padding:7},
  bagGroupTitle:{fontSize:14,fontWeight:'800',color:COLORS.muted,marginTop:4},
- bagItem:{backgroundColor:COLORS.card,borderRadius:8,borderWidth:1,borderColor:COLORS.line,padding:8,gap:6},
+ bagItem:{backgroundColor:COLORS.card,borderRadius:6,borderWidth:1,borderColor:COLORS.line,padding:6,gap:4},
  bagItemSelected:{borderColor:COLORS.line},
  bagItemMain:{flexDirection:'row',alignItems:'center',gap:8},
  bagPhoto:{width:96,height:108,borderRadius:6,backgroundColor:'#f2f2f4'},
- bagItemInfo:{flex:1,gap:5,minWidth:0},
+ bagItemInfo:{flex:1,gap:3,minWidth:0},
  bagItemTop:{flexDirection:'row',alignItems:'flex-start',gap:4},
  bagRemove:{padding:5,minWidth:32,minHeight:32,alignItems:'center',justifyContent:'center'},
  bagBadges:{flexDirection:'row',gap:6,flexWrap:'wrap',alignItems:'center'},
@@ -1126,7 +1128,7 @@ const s=StyleSheet.create({
  bagQuantity:{borderWidth:1,borderColor:COLORS.line,borderRadius:8,flexDirection:'row',alignItems:'center',gap:10,paddingHorizontal:10,minHeight:36,backgroundColor:COLORS.bg},
  bagEta:{flexDirection:'row',alignItems:'center',gap:6,paddingLeft:8},
  bagFooter:{backgroundColor:COLORS.card,borderTopWidth:1,borderColor:COLORS.line},
- bagFooterInner:{width:'100%',maxWidth:1024,alignSelf:'center',paddingHorizontal:16,paddingVertical:10,gap:6},
+ bagFooterInner:{width:'100%',maxWidth:1024,alignSelf:'center',paddingHorizontal:12,paddingVertical:7,gap:4},
  bagFooterRow:{flexDirection:'row',alignItems:'center',gap:6},
  bagFooterTotal:{flex:1,minWidth:85,gap:2},
  bagFooterPrice:{fontSize:23,fontWeight:'900',color:COLORS.red},
