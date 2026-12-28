@@ -61,6 +61,9 @@ const WEB_ICONS={
  expand:'M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5',
  download:'M12 3v12m-5-5 5 5 5-5M4 17v4h16v-4',
  send:'M3 3l18 9-18 9 4-9z M7 12h14',
+ mic:'M9 4a3 3 0 0 1 6 0v8a3 3 0 0 1-6 0z M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-4 0h8',
+ stop:'M6 6h12v12H6z',
+ mail:'M3 5h18v14H3z M3 6l9 7 9-7',
  checkmark:'M5 12l4 4L19 6',
  play:'M8 4l13 8-13 8z',pause:'M9 5v14M15 5v14',
  'volume-medium':'M3 9h4l5-5v16l-5-5H3z M16 8a6 6 0 0 1 0 8',
@@ -181,13 +184,82 @@ function CheckoutField({label,value,onChange,placeholder,keyboardType='default',
   <TextInput accessibilityLabel={label} style={[s.input,disabled&&s.fieldDisabled]} value={value} onChangeText={onChange} placeholder={placeholder} placeholderTextColor={COLORS.muted} keyboardType={keyboardType} autoCapitalize={autoCapitalize} autoComplete={autoComplete} maxLength={maxLength} editable={!disabled} autoCorrect={false}/>
  </View>;
 }
+const ADDRESS_KEYS=['line1','line2','city','state','postal_code','country'];
+const LEGACY_ADDRESS={'line1':'Street address','line2':'Apartment / Unit','city':'City','state':'State','postal_code':'ZIP code','country':'Country'};
+const addressOnly=a=>Object.fromEntries(ADDRESS_KEYS.map(k=>[k,String(a?.[k]??(k==='country'?'United States':'')).trim()]));
+const usAddress=a=>['US','USA','UNITED STATES','UNITED STATES OF AMERICA'].includes(String(a?.country||'').trim().toUpperCase());
+const completeAddress=a=>!!(a?.line1?.trim()&&a?.city?.trim()&&a?.country?.trim()&&(!usAddress(a)||(a?.state?.trim()&&/^\d{5}(-\d{4})?$/.test(a?.postal_code?.trim()||''))));
+const sameAddress=(a,b)=>ADDRESS_KEYS.every(k=>String(a?.[k]||'').trim().toLowerCase()===String(b?.[k]||'').trim().toLowerCase());
+function legacyAddress(meta){const p=meta?.store_profile||{};return addressOnly(Object.fromEntries(ADDRESS_KEYS.map(k=>[k,p[LEGACY_ADDRESS[k]]])));}
+function savedAddresses(meta){
+ const legacy=legacyAddress(meta);
+ const rows=Array.isArray(meta?.store_addresses)?meta.store_addresses.map(addressOnly).filter(completeAddress):[];
+ if(completeAddress(legacy)&&!rows.some(a=>sameAddress(a,legacy)))rows.unshift(legacy);
+ return rows.slice(0,5);
+}
+function profileAddress(meta){const p=meta?.store_profile||{},legacy=legacyAddress(meta);return {...EMPTY_ADDRESS,...(savedAddresses(meta)[0]||legacy),name:String(p['Full name']||''),phone:String(p['Phone number']||'')};}
+async function persistDefaultAddress(a,extra={}){
+ if(!completeAddress(a))throw Error('Confirm a complete address and ZIP code.');
+ const {data,error}=await db.auth.getUser();if(error)throw error;
+ const meta=data.user.user_metadata||{},current=savedAddresses(meta),clean=addressOnly(a),next=[clean,...current.filter(x=>!sameAddress(x,clean))].slice(0,5);
+ const legacy=Object.fromEntries(ADDRESS_KEYS.map(k=>[LEGACY_ADDRESS[k],clean[k]]));
+ const merged={...meta.store_profile,...extra,...legacy};
+ const upd=await db.auth.updateUser({data:{store_profile:merged,store_addresses:next}});if(upd.error)throw upd.error;
+ return {next,merged};
+}
+function AddressCard({address,compact=false}){
+ return <View style={{borderWidth:1,borderColor:'#e3e4e9',borderRadius:14,padding:compact?11:15,backgroundColor:'#fafafd',gap:5}}>
+  <View style={{flexDirection:'row',gap:9,alignItems:'center'}}><Icon name="location-outline" size={20} color={COLORS.red}/><Text style={{fontSize:16,fontWeight:'800',color:COLORS.text,flex:1}}>{address.line1}</Text></View>
+  {!!address.line2&&<Text style={s.muted}>{address.line2}</Text>}<Text style={s.muted}>{[address.city,address.state,address.postal_code].filter(Boolean).join(', ')}</Text><Text style={s.small}>{address.country}</Text>
+ </View>;
+}
+function AddressEditor({address,onChange,onSelect,disabled,token}){
+ const [query,Q]=useState(''),[matches,M]=useState([]),[busy,B]=useState(false),[message,N]=useState(''),[source,S]=useState(''),[selected,SEL]=useState(false),[auto,AU]=useState(true);
+ useEffect(()=>{
+  const q=query.trim();M([]);N('');S('');B(false);
+  if(disabled||!auto||selected||!usAddress(address)||q.length<8||!/^\d/.test(q)||!token)return;
+  if(Platform.OS!=='web'){N('Online search is available on the web app.');return;}
+  const controller=new AbortController();let live=true;const timer=setTimeout(async()=>{
+   B(true);try{
+    const res=await fetch('/api/address-search',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({query:q}),signal:controller.signal});
+    const data=await res.json();
+    if(!res.ok)throw Error(data.error||'Address search unavailable.');
+    if(live){M(Array.isArray(data.matches)?data.matches:[]);S(data.source||'');N(data.needsLocality?'Include the city and state or ZIP code to find a matching address.':!data.matches?.length?'No matching address yet. Try adding the city, state or ZIP, or enter it manually.':'');}
+   }catch(e){if(live&&!controller.signal.aborted)N('Search unavailable. You can enter and confirm your address manually.');}finally{if(live)B(false);}
+  },850);
+  return()=>{live=false;clearTimeout(timer);controller.abort();};
+ },[query,auto,selected,disabled,address.country,token]);
+ function choose(a){onSelect(addressOnly({...a,line2:address.line2||''}));SEL(true);M([]);Q(a.label||a.line1);N('Review the suggested address, including any apartment or unit, before confirming.');}
+ return <View style={{gap:11}}><CheckoutField label="Country" value={address.country} onChange={v=>onChange('country',v)} disabled={disabled}/>
+ {usAddress(address)&&<View style={{gap:8,padding:13,borderRadius:15,borderWidth:1,borderColor:'#e4e6ec',backgroundColor:'#f8f9fc'}}>
+  <View style={{flexDirection:'row',gap:8,alignItems:'center'}}><Icon name="search-outline" color={COLORS.red}/><Text style={[s.label,{flex:1}]}>Search US addresses</Text></View>
+  <Text style={s.small}>Enter a house number, street and city or ZIP. Search uses an external address service. Apartment details can be added below.</Text>
+  <CheckoutField label="Find an address" placeholder="123 Main St, City, ST or ZIP" value={query} onChange={v=>{SEL(false);Q(v);}} disabled={disabled||!auto} maxLength={200} autoComplete="off"/>
+  {busy&&<ActivityIndicator color={COLORS.red}/>}
+  {matches.map((a,i)=><Pressable key={a.label||i} accessibilityRole="button" onPress={()=>choose(a)} style={{padding:12,backgroundColor:'#fff',borderRadius:10,borderWidth:1,borderColor:COLORS.line,flexDirection:'row',alignItems:'center',gap:9}}><Icon name="location-outline" size={19} color={COLORS.red}/><View style={{flex:1}}><Text style={{fontWeight:'700',color:COLORS.text}}>{a.line1}</Text><Text style={s.small}>{[a.city,a.state,a.postal_code].filter(Boolean).join(', ')}</Text></View><Icon name="chevron-forward" size={16}/></Pressable>)}
+  {!!message&&<Text style={s.small}>{message}</Text>}{!!source&&<Text style={s.small}>Address data: {source}. A match is not a guarantee of postal delivery.</Text>}
+  <Pressable accessibilityRole="button" onPress={()=>{AU(!auto);SEL(false);}} disabled={disabled}><Text style={s.red}>{auto?'Enter manually without online search':'Enable address suggestions'}</Text></Pressable>
+ </View>}
+ <CheckoutField label="Street address" value={address.line1} onChange={v=>onChange('line1',v)} placeholder="Street and house number" maxLength={200} autoComplete="street-address" disabled={disabled}/>
+ <CheckoutField label="Apartment / unit (optional)" value={address.line2} onChange={v=>onChange('line2',v)} placeholder="Apartment, suite, unit" maxLength={200} disabled={disabled}/>
+ <CheckoutField label="City" value={address.city} onChange={v=>onChange('city',v)} disabled={disabled}/>
+ <View style={s.formRow}><View style={{flex:1,minWidth:0}}><CheckoutField label="State / region" value={address.state} onChange={v=>onChange('state',v)} disabled={disabled}/></View><View style={{flex:1,minWidth:0}}><CheckoutField label="ZIP / postal code" value={address.postal_code} onChange={v=>onChange('postal_code',v)} autoComplete="postal-code" maxLength={30} disabled={disabled}/></View></View>
+ {!!address.postal_code&&usAddress(address)&&!/^\d{5}(-\d{4})?$/.test(address.postal_code.trim())&&<Text style={s.warning}>Enter a valid US ZIP format (5 digits or ZIP+4).</Text>}
+ {completeAddress(address)&&<><Text style={s.label}>Is this your correct delivery address?</Text><AddressCard address={address}/></>}
+ </View>;
+}
+
 function MoneyRow({label,value,currency='USD',discount=false,total=false}){
  return <View style={s.sectionRow}><Text style={total?s.h2:s.muted}>{label}</Text><Text style={[total?s.detailPrice:s.moneyValue,discount&&value>0&&{color:COLORS.green}]}>{discount&&value>0?'−':''}{checkoutMoney(value,currency)}</Text></View>;
 }
 function CheckoutScreen({session,cart,config,configBusy,configError,refreshConfig,goBack,goOrders,onPlaced,onSubmitBusy}){
  const uid=session?.user?.id;
  const retryKey=uid?CHECKOUT_ATTEMPT+':'+URL+':'+uid:null;
- const [form,setForm]=useState({...EMPTY_ADDRESS});
+ const [form,setForm]=useState(()=>profileAddress(session.user.user_metadata));
+ const [addressEditing,setAddressEditing]=useState(()=>!completeAddress(profileAddress(session.user.user_metadata)));
+ const [addressConfirmed,setAddressConfirmed]=useState(()=>completeAddress(profileAddress(session.user.user_metadata)));
+ const [savingDelivery,setSavingDelivery]=useState(false),[deliveryNotice,setDeliveryNotice]=useState('');
+ async function saveDelivery(){if(savingDelivery||!addressConfirmed)return;setSavingDelivery(true);setDeliveryNotice('');try{await persistDefaultAddress(form,{'Full name':form.name.trim(),'Phone number':form.phone.trim()});setDeliveryNotice('Delivery information saved for future orders.');}catch(e){setDeliveryNotice(e.message||'Unable to save delivery information.');}finally{setSavingDelivery(false);}}
  const [coupon,setCoupon]=useState('');
  const [method,setMethod]=useState('');
  const [quote,setQuote]=useState(null);
@@ -204,7 +276,7 @@ function CheckoutScreen({session,cart,config,configBusy,configError,refreshConfi
  const selectedMethod=methods.find(m=>m.code===method);
  const items=useMemo(()=>checkoutItems(cart),[cart]);
  const currentCartKey=JSON.stringify(items);
- const formDisabled=reviewBusy||submitBusy;
+ const formDisabled=reviewBusy||submitBusy||savingDelivery;
 
  function normalizeAttempt(raw){
   if(!raw)return null;
@@ -241,7 +313,7 @@ function CheckoutScreen({session,cart,config,configBusy,configError,refreshConfi
  function invalidate(){setQuote(null);setMessage('');reviewRun.current++;}
  function edit(key,value){
   if(formDisabled)return;
-  setForm(old=>({...old,[key]:value}));invalidate();
+  setForm(old=>({...old,[key]:value}));if(ADDRESS_KEYS.includes(key))setAddressConfirmed(false);invalidate();
  }
  function chooseMethod(value){
   if(formDisabled)return;
@@ -257,6 +329,7 @@ function CheckoutScreen({session,cart,config,configBusy,configError,refreshConfi
   const f=Object.fromEntries(Object.entries(form).map(([k,v])=>[k,v.trim()]));
   if(!f.name||f.phone.length<5)throw new Error('Enter your full name and phone number.');
   if(!f.line1||!f.city||!f.country)throw new Error('Complete your shipping address.');
+  if(!addressConfirmed)throw new Error('Review and confirm your shipping address first.');
   if(['US','USA','UNITED STATES','UNITED STATES OF AMERICA'].includes(f.country.toUpperCase())&&(!f.state||!f.postal_code))throw new Error('State and ZIP code are required for US delivery.');
   if(!method||(!allowPrevious&&!selectedMethod))throw new Error('Select an available payment method.');
   const code=couponValue(coupon);
@@ -397,11 +470,11 @@ function CheckoutScreen({session,cart,config,configBusy,configError,refreshConfi
    <View style={s.sectionRow}><Text style={s.h2}>Delivery information</Text><Icon name="location-outline" color={COLORS.muted}/></View>
    <CheckoutField label="Full name" value={form.name} onChange={v=>edit('name',v)} placeholder="First and last name" autoComplete="name" disabled={formDisabled}/>
    <CheckoutField label="Phone number" value={form.phone} onChange={v=>edit('phone',v)} placeholder="Phone number" keyboardType="phone-pad" autoComplete="tel" maxLength={40} disabled={formDisabled}/>
-   <CheckoutField label="Street address" value={form.line1} onChange={v=>edit('line1',v)} placeholder="Street and house number" maxLength={200} autoComplete="street-address" disabled={formDisabled}/>
-   <CheckoutField label="Apartment / unit (optional)" value={form.line2} onChange={v=>edit('line2',v)} placeholder="Apartment, suite, unit" maxLength={200} disabled={formDisabled}/>
-   <CheckoutField label="City" value={form.city} onChange={v=>edit('city',v)} placeholder="City" disabled={formDisabled}/>
-   <View style={s.formRow}><View style={{flex:1}}><CheckoutField label="State / region" value={form.state} onChange={v=>edit('state',v)} placeholder="State" disabled={formDisabled}/></View><View style={{flex:1}}><CheckoutField label="ZIP / postal code" value={form.postal_code} onChange={v=>edit('postal_code',v)} placeholder="ZIP code" autoComplete="postal-code" maxLength={30} disabled={formDisabled}/></View></View>
-   <CheckoutField label="Country" value={form.country} onChange={v=>edit('country',v)} placeholder="Country" maxLength={100} disabled={formDisabled}/>
+   {!addressEditing?<><AddressCard address={form}/><Action secondary label="Change delivery address" icon="location-outline" disabled={formDisabled} onPress={()=>{setAddressEditing(true);setAddressConfirmed(false);invalidate();}}/></>:<><AddressEditor address={form} onChange={edit} onSelect={a=>{setForm(old=>({...old,...a}));setAddressConfirmed(false);invalidate();}} disabled={formDisabled} token={session.access_token}/><Action label="Confirm delivery address" icon="checkmark-circle-outline" disabled={formDisabled||!completeAddress(form)} onPress={()=>{setAddressConfirmed(true);setAddressEditing(false);invalidate();}}/></>}
+   {addressConfirmed&&<><Text style={{color:COLORS.green,fontSize:13,fontWeight:'600'}}>✓ Address confirmed</Text>{(!sameAddress(form,profileAddress(session.user.user_metadata))||form.name!==profileAddress(session.user.user_metadata).name||form.phone!==profileAddress(session.user.user_metadata).phone)&&<Action secondary label={savingDelivery?'Saving…':'Save for future orders'} icon="bookmark-outline" disabled={formDisabled||!form.name.trim()||!form.phone.trim()} onPress={saveDelivery}/>}</>}
+   {!!deliveryNotice&&<Text style={s.small}>{deliveryNotice}</Text>}
+   {addressEditing&&savedAddresses(session.user.user_metadata).length>0&&<><Text style={s.label}>Previously saved addresses</Text>{savedAddresses(session.user.user_metadata).map((a,i)=><Pressable key={i} onPress={()=>{setForm(old=>({...old,...addressOnly(a)}));setAddressConfirmed(false);invalidate();}} disabled={formDisabled}><AddressCard address={a} compact/></Pressable>)}</>}
+
   </View>
   <View style={s.summary}>
    <View style={s.sectionRow}><Text style={s.h2}>Payment method</Text><Icon name="wallet-outline" color={COLORS.muted}/></View>
@@ -515,6 +588,10 @@ function CustomerSupport({session,close,signIn}){
  const uid=session?.user?.id, {width}=useWindowDimensions();
  const [rows,M]=useState([]),[body,B]=useState(''),[error,E]=useState(''),[busy,Q]=useState(false),[ready,D]=useState(false),[blocked,K]=useState(false),[urls,V]=useState({}),[share,H]=useState(false),[info,F]=useState({});
  const [menu,J]=useState(false),[pending,A]=useState(null),[preview,PV]=useState(''),[viewer,showViewer]=useState(null);
+ const [recording,recordingSet]=useState(false),[seconds,secondsSet]=useState(0),[micBusy,micBusySet]=useState(false);
+ const recorder=useRef(null),micStream=useRef(null),recTimer=useRef(null),recStart=useRef(0),discardRecording=useRef(false);
+ const stopMic=()=>{clearInterval(recTimer.current);recTimer.current=null;micStream.current?.getTracks().forEach(t=>t.stop());micStream.current=null;};
+ useEffect(()=>()=>{discardRecording.current=true;if(recorder.current?.state==='recording')recorder.current.stop();stopMic();},[]);
  const list=useRef(null),alive=useRef(true),lock=useRef(false),nearBottom=useRef(true),signing=useRef(new Set()),urlTimes=useRef({}),mediaFailures=useRef({});
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
  useEffect(()=>{if(!uid)return;let live=true,running=false;async function load(){if(running||lock.current)return;running=true;try{let {data,error}=await db.from('support_threads').select('*').eq('customer_id',uid).maybeSingle();if(error)throw error;if(!data){const result=await db.from('support_threads').insert({customer_id:uid});if(result.error&&result.error.code!=='23505')throw result.error;}const result=await db.from('support_messages').select('*').eq('customer_id',uid).order('created_at',{ascending:false}).limit(200);if(result.error)throw result.error;if(live&&!lock.current){const next=(result.data||[]).reverse();M(old=>JSON.stringify(old)===JSON.stringify(next)?old:next);K(!!data?.blocked);D(true);}}catch(e){if(live)E(e.message||'Unable to load messages.');}finally{running=false;}}load();const t=setInterval(load,3000);return()=>{live=false;clearInterval(t);};},[uid]);
@@ -533,7 +610,7 @@ function CustomerSupport({session,close,signIn}){
   const value=custom??body.trim();if(!file&&!value)return false;
   lock.current=true;Q(true);E('');try{
    let path=null,type=null;
-   if(file){type=file.type.split('/')[0];if(!['image','video'].includes(type)||file.size>52428800)throw Error('Choose a photo or video under 50 MB.');path=uid+'/'+Crypto.randomUUID()+'-'+file.name.replace(/[^a-zA-Z0-9._-]/g,'_');const {error}=await db.storage.from('support-private').upload(path,file,{contentType:file.type});if(error)throw error;}
+   if(file){type=file.type.split('/')[0];if(!['image','video','audio'].includes(type)||file.size>52428800)throw Error('Choose media under 50 MB.');path=uid+'/'+Crypto.randomUUID()+'-'+file.name.replace(/[^a-zA-Z0-9._-]/g,'_');const {error}=await db.storage.from('support-private').upload(path,file,{contentType:file.type.split(';')[0]});if(error)throw error;}
    const {data,error}=await db.from('support_messages').insert({customer_id:uid,body:value,attachment_path:path,attachment_type:type}).select().single();if(error)throw error;
    if(alive.current){nearBottom.current=true;M(old=>old.some(m=>m.id===data.id)?old:[...old,data]);if(custom===undefined)B('');if(custom!==undefined){H(false);F({});}if(file)A(null);J(false);list.current?.scrollToEnd({animated:true});}return true;
   }catch(e){if(alive.current)E(e.message||'Unable to send. Try again.');return false;}finally{lock.current=false;if(alive.current)Q(false);}
@@ -544,6 +621,24 @@ function CustomerSupport({session,close,signIn}){
   try{const {data,error}=await db.storage.from('support-private').download(m.attachment_path);if(error)throw error;const url=globalThis.URL.createObjectURL(data),a=document.createElement('a');a.href=url;a.download=m.attachment_path.split('/').pop();document.body.appendChild(a);a.click();a.remove();setTimeout(()=>globalThis.URL.revokeObjectURL(url),30000);}catch(e){E(e.message||'Unable to download photo.');}
  }
  const disabled=busy||blocked||!ready, canSend=!!body.trim()||!!pending;
+ async function startVoice(){
+  if(disabled||micBusy||recording||pending)return;
+  if(Platform.OS!=='web'||!window.isSecureContext||!navigator.mediaDevices?.getUserMedia||typeof MediaRecorder==='undefined'){E('Voice recording is unavailable on this device.');return;}
+  micBusySet(true);E('');discardRecording.current=false;
+  try{
+   const stream=await navigator.mediaDevices.getUserMedia({audio:true});
+   if(!alive.current){stream.getTracks().forEach(t=>t.stop());return;}
+   micStream.current=stream;const mime=['audio/mp4','audio/webm;codecs=opus','audio/webm','audio/ogg;codecs=opus'].find(x=>MediaRecorder.isTypeSupported(x));
+   const rec=new MediaRecorder(stream,mime?{mimeType:mime}:undefined);recorder.current=rec;const chunks=[];
+   rec.ondataavailable=e=>{if(e.data?.size)chunks.push(e.data);};
+   rec.onerror=()=>{discardRecording.current=true;stopMic();if(alive.current){recordingSet(false);E('Recording failed. Try again.');}};
+   rec.onstop=()=>{stopMic();if(!alive.current)return;recordingSet(false);if(discardRecording.current)return;const rawType=rec.mimeType||chunks[0]?.type||'audio/webm';const type=rawType.startsWith('audio/')?rawType:'audio/mp4';const ext=type.includes('mp4')?'m4a':type.includes('ogg')?'ogg':'webm';const file=new File(chunks,'voice-'+Crypto.randomUUID()+'.'+ext,{type});if(file.size)A(file);else E('No sound was recorded. Try again.');};
+   rec.start();recStart.current=Date.now();secondsSet(0);recordingSet(true);J(false);
+   recTimer.current=setInterval(()=>{const n=Math.floor((Date.now()-recStart.current)/1000);if(alive.current)secondsSet(n);if(n>=120&&rec.state==='recording')rec.stop();},250);
+  }catch(e){stopMic();E('Microphone unavailable. Allow microphone access in your browser and try again.');}finally{if(alive.current)micBusySet(false);}
+ }
+ function finishVoice(cancel=false){discardRecording.current=cancel;if(recorder.current?.state==='recording')recorder.current.stop();else stopMic();}
+
  function pick(accept,capture){
   if(Platform.OS!=='web'||disabled)return;const input=document.createElement('input');input.type='file';input.accept=accept;if(capture)input.setAttribute('capture','environment');
   input.onchange=()=>{const file=input.files?.[0];if(!file)return;if(!/^(image|video)\//.test(file.type)||file.size>52428800){E('Choose a photo or video under 50 MB.');return;}E('');A(file);J(false);};input.click();
@@ -594,9 +689,11 @@ function CustomerSupport({session,close,signIn}){
    {!!error&&<View style={cs.alert}><Icon name="alert-circle-outline" size={19} color={COLORS.red}/><Text accessibilityLiveRegion="polite" style={{flex:1,color:'#8d2038',fontSize:13}}>{error}</Text><ChatButton icon="close" label="Dismiss error" onPress={()=>E('')}/></View>}
    {blocked&&<Text style={cs.blocked}>Messaging is unavailable for this account.</Text>}
    {share?<View style={cs.share}><View style={cs.shareHeader}><Text style={cs.headerTitle}>My information</Text><ChatButton icon="close" label="Cancel" onPress={()=>H(false)}/></View><ScrollView keyboardShouldPersistTaps="handled">{fields.map(k=><CheckoutField key={k} label={k} value={info[k]??(k==='Email'?session.user.email||'':'')} onChange={v=>F(old=>({...old,[k]:v}))}/>)}<Action label="Send information" disabled={disabled} onPress={()=>send(null,'Customer information:\n'+fields.map(k=>k+': '+(info[k]??(k==='Email'?session.user.email||'':''))).join('\n'))}/></ScrollView></View>:<View style={cs.composer}>
-    {menu&&<View style={cs.attachments}>{[['images-outline','Photos & videos',()=>pick('image/*,video/*')],['camera-outline','Camera',()=>pick('image/*',true)],['person-circle-outline','My information',()=>{J(false);H(true);}]].map(([icon,label,fn],i)=><Pressable key={label} accessibilityRole="button" accessibilityLabel={label} disabled={i<2&&Platform.OS!=='web'} onPress={fn} style={cs.attachmentOption}><View style={cs.attachmentIcon}><Icon name={icon} size={23} color={COLORS.red}/></View><Text style={cs.attachmentLabel}>{label}</Text></Pressable>)}</View>}
-    {pending&&<View style={cs.pending}>{pending.type.startsWith('image/')&&preview?<Image source={{uri:preview}} style={cs.pendingPhoto} resizeMode="cover"/>:<View style={cs.pendingPhoto}><Icon name="film-outline" size={23} color={COLORS.red}/></View>}<View style={{flex:1,minWidth:0,gap:3}}><Text style={cs.mediaLabel} numberOfLines={1}>{pending.name}</Text><Text style={cs.timeText}>{(pending.size/1024/1024).toFixed(1)} MB · Ready to send</Text></View><ChatButton icon="close" label="Remove attachment" onPress={()=>A(null)} disabled={busy}/></View>}
-    <View style={cs.composerRow}><ChatButton icon={menu?'close':'add'} label="Attachments" onPress={()=>J(!menu)} disabled={disabled}/><View style={cs.inputWrap}><TextInput accessibilityLabel="Message" placeholder="Message..." placeholderTextColor="#8b8791" style={cs.input} value={body} onChangeText={B} multiline maxLength={12000} editable={!disabled}/>{!pending&&!body.trim()&&Platform.OS==='web'&&<ChatButton icon="camera-outline" label="Camera" onPress={()=>pick('image/*',true)} disabled={disabled}/>}</View>{busy?<View style={cs.sending}><ActivityIndicator color={COLORS.red}/></View>:<ChatButton icon="send-outline" label={pending?'Send attachment':'Send message'} primary onPress={()=>send(pending)} disabled={disabled||!canSend}/>}</View>
+    {menu&&<View style={cs.attachments}>{[['images-outline','Photos & videos',()=>pick('image/*,video/*')],['camera-outline','Camera',()=>pick('image/*',true)],['mic-outline','Voice',startVoice],['person-circle-outline','My information',()=>{J(false);H(true);}]].map(([icon,label,fn],i)=><Pressable key={label} accessibilityRole="button" accessibilityLabel={label} disabled={(i<3&&Platform.OS!=='web')||(i===2&&(!!pending||micBusy||disabled))} onPress={fn} style={cs.attachmentOption}><View style={cs.attachmentIcon}><Icon name={icon} size={23} color={COLORS.red}/></View><Text style={cs.attachmentLabel}>{label}</Text></Pressable>)}</View>}
+    {pending&&<View style={cs.pending}>{pending.type.startsWith('audio/')&&preview?<VoiceMessage uri={preview}/>:<>{pending.type.startsWith('image/')&&preview?<Image source={{uri:preview}} style={cs.pendingPhoto} resizeMode="cover"/>:<View style={cs.pendingPhoto}><Icon name="film-outline" size={23} color={COLORS.red}/></View>}<View style={{flex:1,minWidth:0,gap:3}}><Text style={cs.mediaLabel} numberOfLines={1}>{pending.name}</Text><Text style={cs.timeText}>{(pending.size/1024/1024).toFixed(1)} MB · Ready to send</Text></View></>}<ChatButton icon="close" label="Remove attachment" onPress={()=>A(null)} disabled={busy}/></View>}
+    {recording?<View style={cs.recordRow}><View style={cs.recordDot}/><View style={{flex:1}}><Text style={cs.mediaLabel}>Recording voice message</Text><Text style={cs.timeText}>{Math.floor(seconds/60)}:{String(seconds%60).padStart(2,'0')} / 2:00</Text></View><ChatButton icon="close" label="Cancel recording" onPress={()=>finishVoice(true)}/><ChatButton icon="stop" label="Stop and preview recording" primary onPress={()=>finishVoice()}/></View>:
+    <View style={cs.composerRow}><ChatButton icon={menu?'close':'add'} label="Attachments" onPress={()=>J(!menu)} disabled={disabled||micBusy}/><View style={cs.inputWrap}>{Platform.OS==='web'?React.createElement('textarea',{'aria-label':'Message',placeholder:'Message…',value:body,onChange:e=>B(e.target.value),disabled:disabled,maxLength:12000,rows:1,style:{display:'block',boxSizing:'border-box',background:'transparent',border:0,outline:'none',resize:'none',width:'100%',minWidth:0,minHeight:44,maxHeight:100,fontFamily:'inherit',fontSize:16,lineHeight:'20px',padding:'12px 0',color:'#24202a',appearance:'none',WebkitAppearance:'none',overflowY:'auto'}}):<TextInput accessibilityLabel="Message" placeholder="Message…" placeholderTextColor="#8b8791" style={cs.input} value={body} onChangeText={B} multiline maxLength={12000} editable={!disabled}/>}</View>{busy||micBusy?<View style={cs.sending}><ActivityIndicator color={COLORS.red}/></View>:canSend?<ChatButton icon="send" label={pending?'Send attachment':'Send message'} primary onPress={()=>send(pending)} disabled={disabled}/>:<ChatButton icon="mic" label="Record voice message" onPress={startVoice} disabled={disabled}/>}</View>}
+
    </View>}
   </>}
   {viewer&&<Modal visible animationType="fade" presentationStyle="fullScreen" onRequestClose={()=>showViewer(null)}><SafeAreaView style={cs.viewer}><View style={cs.viewerHeader}><ChatButton icon="close" label="Close viewer" dark onPress={()=>showViewer(null)}/><Text style={cs.viewerTitle}>{viewer.attachment_type==='image'?'Photo':'Video'}</Text>{viewer.attachment_type==='image'?<ChatButton icon="download-outline" label="Download image" dark onPress={()=>download(viewer)}/>:<View style={{width:44}}/>}</View><View style={cs.viewerContent}>{!urls[viewer.id]?<Text style={{color:'white'}}>Attachment unavailable</Text>:viewer.attachment_type==='image'?<Image source={{uri:urls[viewer.id]}} style={{width:'100%',height:'100%'}} resizeMode="contain" onError={()=>mediaError(viewer)}/>:Platform.OS==='web'?React.createElement('video',{src:urls[viewer.id],controls:true,autoPlay:true,playsInline:true,controlsList:'nodownload',style:{width:'100%',maxHeight:'100%',objectFit:'contain'}}):<Action label="Play video" onPress={()=>Linking.openURL(urls[viewer.id])}/>}</View></SafeAreaView></Modal>}
@@ -645,8 +742,9 @@ const cs=StyleSheet.create({
  blocked:{padding:12,backgroundColor:'#fff1f4',color:COLORS.red},
  composer:{backgroundColor:'#fff',borderTopWidth:1,borderColor:'#e9e7eb',paddingHorizontal:10,paddingVertical:10,gap:10},
  composerRow:{flexDirection:'row',alignItems:'flex-end',gap:7,maxWidth:680,width:'100%',alignSelf:'center'},
- inputWrap:{flex:1,minWidth:0,flexDirection:'row',alignItems:'flex-end',borderRadius:25,backgroundColor:'#f3f2f5',borderWidth:1,borderColor:'#eae8ee',minHeight:46,paddingLeft:14,paddingRight:2},
- input:{flex:1,fontSize:15,lineHeight:20,color:'#24202a',paddingVertical:12,maxHeight:105,minWidth:0},
+ inputWrap:{flex:1,minWidth:0,flexDirection:'row',alignItems:'flex-end',borderRadius:25,backgroundColor:'#f3f2f5',borderWidth:1,borderColor:'#eae8ee',minHeight:46,paddingHorizontal:14,overflow:'hidden'},
+ input:{flex:1,fontSize:16,lineHeight:20,color:'#24202a',paddingVertical:12,maxHeight:105,minWidth:0},
+ recordRow:{flexDirection:'row',alignItems:'center',gap:10,maxWidth:680,width:'100%',alignSelf:'center',padding:8,backgroundColor:'#fff1f4',borderRadius:18},recordDot:{width:10,height:10,borderRadius:5,backgroundColor:COLORS.red},
  sending:{width:44,height:44,alignItems:'center',justifyContent:'center'},
  attachments:{flexDirection:'row',alignItems:'center',justifyContent:'space-around',gap:8,paddingVertical:6,maxWidth:680,width:'100%',alignSelf:'center'},
  attachmentOption:{alignItems:'center',flex:1,gap:7,paddingVertical:5},
@@ -660,19 +758,28 @@ const cs=StyleSheet.create({
 function AccountCenter({session,orders,orderLoading,orderError,signOut,authBusy,openSupport,checkoutConfig}){
  const [page,P]=useState(''),[filter,F]=useState('All orders'),[query,Q]=useState(''),[busy,B]=useState(false),[notice,N]=useState(''),[mail,E]=useState(''),[password,W]=useState('');
  const [profile,S]=useState(()=>session.user.user_metadata?.store_profile||{});
+ const [draftProfile,DP]=useState(profile),[addressList,AL]=useState(()=>savedAddresses(session.user.user_metadata)),[draftAddress,DA]=useState(()=>addressOnly({})),[editingAddress,EA]=useState(false);
+ function editAddress(){DA(addressOnly({}));EA(true);N('');}
+ async function saveAddress(a){if(!completeAddress(a)){N('Confirm a complete address and ZIP code.');return;}B(true);N('');try{
+  const {next,merged}=await persistDefaultAddress(a);
+  AL(next);S(merged);EA(false);N('Default shipping address saved.');
+ }catch(e){N(e.message||'Unable to save address.');}finally{B(false);}}
+
  const [avatar,U]=useState(()=>session.user.user_metadata?.store_avatar||null);
  async function saveAvatar(value){B(true);N('');try{const {error}=await db.auth.updateUser({data:{store_avatar:value}});if(error)throw error;U(value);N(value?'Profile photo saved.':'Profile photo removed.');}catch(e){N(e.message);}finally{B(false);}}
  function chooseAvatar(){if(busy)return;if(Platform.OS!=='web'){N('Photo selection is currently available in the web app.');return;}const input=document.createElement('input');input.type='file';input.accept='image/*';input.onchange=async()=>{const file=input.files?.[0];if(!file)return;if(file.size>20*1024*1024){N('Choose a photo under 20 MB.');return;}B(true);N('');let url;try{url=globalThis.URL.createObjectURL(file);const img=await new Promise((resolve,reject)=>{const i=document.createElement('img');i.onload=()=>resolve(i);i.onerror=()=>reject(Error('Unable to open this photo. Try JPG or PNG.'));i.src=url;});const canvas=document.createElement('canvas');canvas.width=128;canvas.height=128;const size=Math.min(img.naturalWidth,img.naturalHeight);canvas.getContext('2d').drawImage(img,(img.naturalWidth-size)/2,(img.naturalHeight-size)/2,size,size,0,0,128,128);let value=canvas.toDataURL('image/jpeg',0.65);if(value.length>18000)value=canvas.toDataURL('image/jpeg',0.4);if(value.length>18000)throw Error('Photo too complex. Choose another image.');await saveAvatar(value);}catch(e){N(e.message);B(false);}finally{if(url)globalThis.URL.revokeObjectURL(url);}};input.click();}
  const avatarView=(size)=><Pressable accessibilityRole="button" accessibilityLabel="Change profile photo" disabled={busy} onPress={chooseAvatar} style={{width:size,height:size,alignItems:'center',justifyContent:'center'}}>{avatar?<Image source={{uri:avatar}} style={{width:size,height:size,borderRadius:size/2}}/>:<Icon name="person-circle-outline" size={size} color={COLORS.red}/>}<View style={{position:'absolute',right:0,bottom:0,backgroundColor:COLORS.red,borderRadius:14,padding:5}}><Icon name="camera" color="white" size={15}/></View></Pressable>;
  const fields=['Full name','Username','Phone number','Street address','Apartment / Unit','City','State','ZIP code','Country'];
  const menu=[['person-outline','Personal information','profile'],['location-outline','Shipping address','address'],['card-outline','Payment methods','payment'],['shield-checkmark-outline','Account security','security'],['headset-outline','Customer support','support'],['document-text-outline','Terms & Conditions','terms'],['lock-closed-outline','Privacy','privacy']];
- async function save(){B(true);N('');try{const {error}=await db.auth.updateUser({data:{store_profile:profile}});if(error)throw error;N('Information saved.');}catch(e){N(e.message);}finally{B(false);}}
+ async function save(){B(true);N('');try{const user=await db.auth.getUser();if(user.error)throw user.error;const merged={...user.data.user.user_metadata?.store_profile,...Object.fromEntries(fields.slice(0,3).map(k=>[k,String(draftProfile[k]||'').trim()]))};const {error}=await db.auth.updateUser({data:{store_profile:merged}});if(error)throw error;S(merged);DP(merged);N('Information saved.');}catch(e){N(e.message);}finally{B(false);}}
  async function security(kind){B(true);N('');try{if(kind==='password'&&password.length<8)throw Error('Use at least 8 characters.');if(kind==='email'&&!mail.trim())throw Error('Enter your new email.');const {error}=await db.auth.updateUser(kind==='email'?{email:mail.trim()}:{password});if(error)throw error;N(kind==='email'?'Check your email to confirm the change.':'Password updated.');W('');}catch(e){N(e.message);}finally{B(false);}}
- function go(p){N('');if(p==='support')openSupport();else P(p);}
+ function go(p){N('');EA(false);if(p==='profile')DP(profile);if(p==='support')openSupport();else P(p);}
  const tabs=['All orders','Processing','Shipped','Delivered','Returns'];
  const visible=orders.filter(o=>{const status=String(o.status).toLowerCase();return (filter==='All orders'||(filter==='Processing'?['pending','processing','confirmed','paid','preparing'].includes(status):filter==='Returns'?/return|refund/.test(status):status===filter.toLowerCase()))&&String(o.order_number).toLowerCase().includes(query.toLowerCase());});
  return <View style={{gap:12}}>{page?<><Pressable onPress={()=>go('')}><Text style={s.red}>‹ Back to account</Text></Pressable><Text style={s.h1}>{page==='orders'?'Your orders':menu.find(x=>x[2]===page)?.[1]}</Text></>:<><View style={s.summary}><View style={{flexDirection:'row',alignItems:'center',gap:12}}>{avatarView(72)}<View style={{flex:1}}><Text style={s.h2}>{profile['Full name']||profile.Username||'My Profile'}</Text><Text style={s.small}>{session.user.email}</Text><Pressable onPress={()=>go('profile')}><Text style={s.red}>Edit profile ›</Text></Pressable></View><Pressable onPress={()=>go('security')}><Icon name="settings-outline" size={26}/></Pressable></View></View><View style={s.summary}><View style={s.sectionRow}><Text style={s.h2}>My orders</Text><Pressable onPress={()=>{F('All orders');go('orders');}}><Text style={s.red}>View all ›</Text></Pressable></View><View style={{flexDirection:'row',justifyContent:'space-between'}}>{tabs.slice(1).map((t,i)=><Pressable key={t} onPress={()=>{F(t);go('orders');}} style={{alignItems:'center',gap:6,flex:1}}><Icon name={['cube-outline','car-outline','checkmark-circle-outline','return-up-back-outline'][i]} size={25}/><Text style={s.small}>{t}</Text></Pressable>)}</View></View><View style={s.summary}>{menu.map(([icon,label,p])=><Pressable key={p} onPress={()=>go(p)} style={{flexDirection:'row',alignItems:'center',gap:12,paddingVertical:14,borderBottomWidth:1,borderColor:COLORS.line}}><Icon name={icon} size={23}/><Text style={{flex:1,color:COLORS.text,fontSize:16}}>{label}</Text><Icon name="chevron-forward" size={18}/></Pressable>)}</View><Action secondary label={authBusy?'Signing out…':'Sign out'} disabled={authBusy} onPress={signOut}/></>}
- {['profile','address'].includes(page)&&<View style={s.summary}>{page==='profile'&&<View style={{alignItems:'center',gap:10,padding:12}}>{avatarView(100)}<Action secondary label="Change profile photo" disabled={busy} onPress={chooseAvatar}/>{!!avatar&&<Action secondary label="Remove photo" disabled={busy} onPress={()=>saveAvatar(null)}/>}</View>}{fields.filter((k,i)=>page==='profile'?i<3:i>=3).map(k=><CheckoutField key={k} label={k} value={profile[k]||''} onChange={v=>S(old=>({...old,[k]:v}))}/>)}<Action label="Save changes" disabled={busy} onPress={save}/></View>}
+ {page==='profile'&&<><View style={s.summary}><View style={{alignItems:'center',gap:10,padding:12}}>{avatarView(100)}<Action secondary label="Change profile photo" disabled={busy} onPress={chooseAvatar}/>{!!avatar&&<Action secondary label="Remove photo" disabled={busy} onPress={()=>saveAvatar(null)}/>}</View><Text style={s.h2}>Saved information</Text>{fields.slice(0,3).map(k=><View key={k} style={{gap:4}}><Text style={s.small}>{k}</Text><Text style={s.label}>{profile[k]||'Not provided'}</Text></View>)}</View><View style={s.summary}><Text style={s.h2}>Edit personal information</Text>{fields.slice(0,3).map(k=><CheckoutField key={k} label={k} value={draftProfile[k]||''} onChange={v=>DP(old=>({...old,[k]:v}))} disabled={busy}/>)}<Action label="Save changes" disabled={busy} onPress={save}/></View></>}
+ {page==='address'&&<><View style={s.summary}><View style={s.sectionRow}><Text style={s.h2}>Saved shipping address</Text><Icon name="location-outline" color={COLORS.red}/></View>{addressList.length?<><Text style={{color:COLORS.green,fontSize:13,fontWeight:'700'}}>DEFAULT ADDRESS</Text><AddressCard address={addressList[0]}/></>:<Text style={s.muted}>No shipping address saved yet.</Text>}</View>{addressList.length>1&&<View style={s.summary}><Text style={s.h2}>Other saved addresses</Text>{addressList.slice(1).map((a,i)=><View key={i} style={{gap:7}}><AddressCard address={a}/><Action secondary label="Use as default" disabled={busy} onPress={()=>saveAddress(a)}/></View>)}</View>}<View style={s.summary}>{!editingAddress?<Action secondary label={addressList.length?'Change / add address':'Add shipping address'} icon="add-circle-outline" disabled={busy} onPress={editAddress}/>:<><Text style={s.h2}>New shipping address</Text><AddressEditor address={draftAddress} onChange={(k,v)=>DA(old=>({...old,[k]:v}))} onSelect={a=>DA(addressOnly(a))} disabled={busy} token={session.access_token}/><Action label="Confirm and save address" icon="checkmark-circle-outline" disabled={busy||!completeAddress(draftAddress)} onPress={()=>saveAddress(draftAddress)}/><Action secondary label="Cancel" disabled={busy} onPress={()=>EA(false)}/></>}</View></>}
+
  {page==='security'&&<View style={s.summary}><Text style={s.label}>Current email: {session.user.email}</Text><CheckoutField label="New email" value={mail} onChange={E} keyboardType="email-address" autoCapitalize="none"/><Action label="Change email" disabled={busy} onPress={()=>security('email')}/><Text style={s.label}>New password</Text><TextInput style={s.input} secureTextEntry value={password} onChangeText={W} placeholder="At least 8 characters"/><Action label="Change password" disabled={busy} onPress={()=>security('password')}/></View>}
  {page==='payment'&&<View style={s.summary}><Text style={s.h2}>Payment options at checkout</Text>{(checkoutConfig?.payment_methods||[]).map((m,i)=><Text key={i} style={s.label}>{typeof m==='string'?m:String(m.label||m.name||m.type||m.code||'Payment option')}</Text>)}<Text style={s.muted}>Payment details are entered at checkout. No card numbers are stored in your profile.</Text></View>}
  {['terms','privacy'].includes(page)&&<View style={s.summary}><Text style={s.muted}>The store policy has not been published yet. Contact customer support for information.</Text><Action label="Contact support" onPress={openSupport}/></View>}
@@ -692,6 +799,8 @@ function Store(){
  const [search,setSearch]=useState(''),[brand,setBrand]=useState(''),[model,setModel]=useState(''),[category,setCategory]=useState('all'),[sort,setSort]=useState('featured'),[favorites,setFavorites]=useState([]),[cart,setCart]=useState([]),[hydrated,setHydrated]=useState(false);
  const [selectedProduct,setSelectedProduct]=useState(null),[photo,setPhoto]=useState(0),[gender,setGender]=useState(''),[color,setColor]=useState(''),[variantId,setVariantId]=useState(''),[fulfillment,setFulfillment]=useState('stock'),[quantity,setQuantity]=useState(1),[detailMsg,setDetailMsg]=useState('');
  const [session,setSession]=useState(null),[authReady,setAuthReady]=useState(!db),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[register,setRegister]=useState(false),[authBusy,setAuthBusy]=useState(false),[authMsg,setAuthMsg]=useState('');
+ const [authMode,setAuthMode]=useState('password'),[otpStage,setOtpStage]=useState(false),[otpCode,setOtpCode]=useState(''),[otpMail,setOtpMail]=useState(''),[resendAt,setResendAt]=useState(0),[authClock,setAuthClock]=useState(Date.now());
+ useEffect(()=>{if(!otpStage)return;const t=setInterval(()=>setAuthClock(Date.now()),1000);return()=>clearInterval(t);},[otpStage]);
  const [orders,setOrders]=useState([]),[orderLoading,setOrderLoading]=useState(false),[orderError,setOrderError]=useState('');
  const [checkoutConfig,setCheckoutConfig]=useState(null),[configBusy,setConfigBusy]=useState(!!db),[configError,setConfigError]=useState('');
  const loadSequence=useRef(0),configSequence=useRef(0),mounted=useRef(true),scroll=useRef(null);
@@ -835,6 +944,27 @@ function Store(){
   if(delta>0&&(available(l.v,l.kind,l.quantity)<1||!l.p))return;
   setCart(old=>old.map(x=>x.id===l.id?{...x,quantity:x.quantity+delta}:x));
  }
+ async function sendEmailCode(){
+  if(!db||authBusy||Date.now()<resendAt)return;
+  const mail=(otpStage?otpMail:email).trim();
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail)){setAuthMsg('Enter a valid email address.');return;}
+  setAuthBusy(true);setAuthMsg('');
+  try{
+   const {error}=await db.auth.signInWithOtp({email:mail,options:{shouldCreateUser:false,...(Platform.OS==='web'?{emailRedirectTo:window.location.origin+'/'}:{})}});
+   if(error)throw error;
+   setOtpMail(mail);setOtpCode('');setOtpStage(true);setResendAt(Date.now()+60000);setAuthClock(Date.now());setAuthMsg('Check your email for a one-time code or secure sign-in link.');
+  }catch(e){setAuthMsg('Unable to send the sign-in email. Check the address and try again, or sign in with your password.');}finally{setAuthBusy(false);}
+ }
+ async function verifyEmailCode(){
+  if(!db||authBusy||!otpStage)return;
+  if(!/^\d{6,10}$/.test(otpCode.trim())){setAuthMsg('Enter the verification code from your email.');return;}
+  setAuthBusy(true);setAuthMsg('');
+  try{
+   const {error}=await db.auth.verifyOtp({email:otpMail,token:otpCode.trim(),type:'email'});if(error)throw error;
+   setOtpStage(false);setOtpCode('');setOtpMail('');setPassword('');
+  }catch(e){setAuthMsg('Invalid or expired code. Request another code and try again.');}finally{setAuthBusy(false);}
+ }
+ function switchAuth(mode){setAuthMode(mode);setOtpStage(false);setOtpCode('');setOtpMail('');setResendAt(0);setAuthMsg('');setPassword('');setRegister(false);}
  async function authenticate(){
   if(!db||authBusy)return;
   const mail=email.trim();
@@ -850,7 +980,7 @@ function Store(){
   }catch(e){setAuthMsg(e.message||'Unable to sign in.');}
   finally{setAuthBusy(false);}
  }
- async function signOut(){setAuthBusy(true);setAuthMsg('');try{const {error}=await db.auth.signOut();if(error)throw error;currentUserRef.current=null;checkoutRedirect.current=false;setSession(null);setOrders([]);setPassword('');}catch(e){setAuthMsg(e.message);}finally{setAuthBusy(false);}}
+ async function signOut(){setAuthBusy(true);setAuthMsg('');try{const {error}=await db.auth.signOut();if(error)throw error;currentUserRef.current=null;checkoutRedirect.current=false;setSession(null);setOrders([]);setPassword('');setOtpStage(false);setOtpCode('');setOtpMail('');}catch(e){setAuthMsg(e.message);}finally{setAuthBusy(false);}}
  function ProductCard({p}){
   const rows=variantsByProduct.get(p.id)||[],hasStock=rows.some(v=>v.stock>0),hasPre=rows.some(v=>v.allow_preorder);
   const columns=width>=800?3:2,w=(Math.min(width,1024)-32-10*(columns-1))/columns;
@@ -897,7 +1027,10 @@ function Store(){
  <View style={s.summary}><View style={s.sectionRow}><Text style={s.muted}>Product subtotal</Text><Text style={s.detailPrice}>{catalogReady?CASH(subtotal):'—'}</Text></View><Text style={s.muted}>Shipping, discounts and taxes will be calculated by the store at checkout.</Text><Action label={authReady?(session?'Continue to checkout':'Sign in to checkout'):'Loading account…'} icon="arrow-forward-outline" disabled={!catalogReady||!hydrated||!authReady||cartRows.some(l=>!validRow(l))} onPress={openCheckout}/>{!!checkoutConfig&&!checkoutConfig.checkout_enabled&&<Text style={s.small}>Order submission is not open yet. You can still review the checkout.</Text>}<Action secondary label="Continue shopping" onPress={()=>navigate('shop')}/></View>
  </>}</>}
  {tab==='checkout'&&(session?<CheckoutScreen key={session.user.id} session={session} cart={cart} config={checkoutConfig} configBusy={configBusy} configError={configError} refreshConfig={loadCheckoutConfig} goBack={()=>navigate('bag')} goOrders={()=>navigate('account')} onPlaced={finishCheckout} onSubmitBusy={setCheckoutNavigationBusy}/>:<Empty icon="person-outline" title="Sign in to continue" description="You need your Ultra Sneakers account to review and submit an order." button="Sign in" onPress={openCheckout}/>)}
- {tab==='account'&&<><Text style={s.h1}>{heading}</Text>{!authReady?<ActivityIndicator color={COLORS.red}/>:session?<AccountCenter key={session.user.id} session={session} orders={orders} orderLoading={orderLoading} orderError={orderError} signOut={signOut} authBusy={authBusy} openSupport={()=>setSupportOpen(true)} checkoutConfig={checkoutConfig}/>:<View style={s.summary}><Text style={s.h2}>{register?'Create your account':'Welcome back'}</Text><Text style={s.label}>Email</Text><TextInput style={s.input} placeholder="Email address" placeholderTextColor={COLORS.muted} autoCapitalize="none" keyboardType="email-address" autoComplete="email" value={email} onChangeText={setEmail}/><Text style={s.label}>Password</Text><TextInput style={s.input} placeholder="Password" secureTextEntry placeholderTextColor={COLORS.muted} autoCapitalize="none" autoComplete={register?'new-password':'current-password'} value={password} onChangeText={setPassword}/><Action label={authBusy?'Please wait…':register?'Create account':'Sign in'} disabled={authBusy||!configured||(register&&checkoutConfig?.customer_registration_enabled!==true)} onPress={authenticate}/>{(register||checkoutConfig?.customer_registration_enabled===true)?<Pressable onPress={()=>{setRegister(!register);setPassword('');setAuthMsg('');}}><Text style={s.accountSwitch}>{register?'Already a member? Sign in':'New here? Create an account'}</Text></Pressable>:<Text style={s.small}>{configBusy?'Loading registration settings…':'New account registration is currently unavailable.'}</Text>}</View>}{!!authMsg&&<Text style={s.notice}>{authMsg}</Text>}</>}
+ {tab==='account'&&<><Text style={s.h1}>{heading}</Text>{!authReady?<ActivityIndicator color={COLORS.red}/>:session?<AccountCenter key={session.user.id} session={session} orders={orders} orderLoading={orderLoading} orderError={orderError} signOut={signOut} authBusy={authBusy} openSupport={()=>setSupportOpen(true)} checkoutConfig={checkoutConfig}/>:<View style={s.summary}><View style={{flexDirection:'row',alignItems:'center',gap:10}}><Icon name="shield-checkmark-outline" size={26} color={COLORS.red}/><Text style={s.h2}>{register?'Create your account':'Welcome back'}</Text></View>
+ {!register&&<View style={{flexDirection:'row',gap:8,flexWrap:'wrap'}}><Chip label="Email & password" active={authMode==='password'} onPress={()=>switchAuth('password')} disabled={authBusy}/><Chip label="Email verification code" active={authMode==='otp'} onPress={()=>switchAuth('otp')} disabled={authBusy}/></View>}
+ {authMode==='otp'&&!register?<>{otpStage?<><Text style={s.label}>Check your email</Text><Text style={s.muted}>We sent a sign-in email to {otpMail}. Enter the code or open the secure link.</Text><TextInput accessibilityLabel="Verification code" style={s.input} placeholder="Verification code" keyboardType="number-pad" autoComplete="one-time-code" value={otpCode} onChangeText={v=>setOtpCode(v.replace(/[^0-9]/g,'').slice(0,10))} maxLength={10} editable={!authBusy}/><Action label={authBusy?'Verifying…':'Verify and sign in'} icon="shield-checkmark-outline" disabled={authBusy||otpCode.length<6} onPress={verifyEmailCode}/><Action secondary label={authClock<resendAt?'Resend in '+Math.ceil((resendAt-authClock)/1000)+'s':'Resend email'} disabled={authBusy||authClock<resendAt} onPress={sendEmailCode}/><Pressable onPress={()=>{setOtpStage(false);setOtpCode('');setOtpMail('');setResendAt(0);setAuthMsg('');}} disabled={authBusy}><Text style={s.accountSwitch}>Change email</Text></Pressable></>:<><Text style={s.muted}>Sign in with a temporary verification code sent to your registered email.</Text><CheckoutField label="Email" value={email} onChange={setEmail} placeholder="Email address" keyboardType="email-address" autoCapitalize="none" autoComplete="email" disabled={authBusy}/><Action label={authBusy?'Sending…':'Send verification email'} icon="mail-outline" disabled={authBusy||!configured} onPress={sendEmailCode}/></>}</>:<><Text style={s.label}>Email</Text><TextInput style={s.input} placeholder="Email address" placeholderTextColor={COLORS.muted} autoCapitalize="none" keyboardType="email-address" autoComplete="email" value={email} onChangeText={setEmail}/><Text style={s.label}>Password</Text><TextInput style={s.input} placeholder="Password" secureTextEntry placeholderTextColor={COLORS.muted} autoCapitalize="none" autoComplete={register?'new-password':'current-password'} value={password} onChangeText={setPassword}/><Action label={authBusy?'Please wait…':register?'Create account':'Sign in'} disabled={authBusy||!configured||(register&&checkoutConfig?.customer_registration_enabled!==true)} onPress={authenticate}/></>}
+ {(register||checkoutConfig?.customer_registration_enabled===true)?<Pressable disabled={authBusy} onPress={()=>{switchAuth('password');setRegister(!register);}}><Text style={s.accountSwitch}>{register?'Already a member? Sign in':'New here? Create an account'}</Text></Pressable>:<Text style={s.small}>{configBusy?'Loading registration settings…':'New account registration is currently unavailable.'}</Text>}</View>}{!!authMsg&&<Text style={s.notice}>{authMsg}</Text>}</>}
  </>}
  </ScrollView></KeyboardAvoidingView>
  <View style={s.nav}>{[['home','home','Home'],['shop','grid','Shop'],['favorites','heart','Favorites'],['bag','bag-handle','Bag'],['account','person','Account']].map(([value,icon,label])=><Pressable key={value} accessibilityRole="tab" accessibilityState={{selected:tab===value||(tab==='checkout'&&value==='bag')}} onPress={()=>navigate(value)} style={s.navButton}><View style={[s.navIcon, (tab===value||(tab==='checkout'&&value==='bag'))&&s.navIconActive]}><Icon name={tab===value||(tab==='checkout'&&value==='bag')?icon:icon+'-outline'} size={23} color={tab===value||(tab==='checkout'&&value==='bag')?COLORS.red:COLORS.muted}/>{value==='bag'&&count>0&&<View style={s.navBadge}><Text style={s.countBadgeText}>{count>99?'99+':count}</Text></View>}</View><Text style={[s.navLabel,(tab===value||(tab==='checkout'&&value==='bag'))&&s.red]}>{label}</Text></Pressable>)}</View>
