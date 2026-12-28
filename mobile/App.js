@@ -55,6 +55,28 @@ async function allRows(makeQuery){
  }
 }
 const WEB_ICONS={
+ close:'M6 6l12 12M18 6L6 18',
+ camera:'M3 7h4l2-3h6l2 3h4v14H3z M12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z',
+ images:'M7 3h14v14H7z M3 7v14h14 M9 13l4-4 6 6 M16 7h.01',
+ expand:'M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5',
+ download:'M12 3v12m-5-5 5 5 5-5M4 17v4h16v-4',
+ send:'M3 3l18 9-18 9 4-9z M7 12h14',
+ checkmark:'M5 12l4 4L19 6',
+ play:'M8 4l13 8-13 8z',pause:'M9 5v14M15 5v14',
+ 'volume-medium':'M3 9h4l5-5v16l-5-5H3z M16 8a6 6 0 0 1 0 8',
+ 'volume-mute':'M3 9h4l5-5v16l-5-5H3z M16 9l5 6m0-6l-5 6',
+ film:'M3 3h18v18H3z M7 3v18M17 3v18M3 8h4M3 16h4M17 8h4M17 16h4',
+ 'alert-circle':'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z M12 7v6m0 4h.01',
+ 'chatbubble-ellipses':'M21 11a9 9 0 0 1-9 9 10 10 0 0 1-4-.9L3 21l1.9-5A9 9 0 1 1 21 11z M8 11h.01M12 11h.01M16 11h.01',
+ 'add-circle':'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z M7 12h10M12 7v10',
+ 'remove-circle':'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z M7 12h10',
+ headset:'M3 12v-2a9 9 0 0 1 18 0v2M3 12h4v7H3zm14 0h4v7h-4zm4 7c0 2-3 3-6 3',
+ card:'M3 5h18v14H3z M3 9h18M6 15h5',
+ document:'M6 3h8l4 4v14H6z M14 3v5h4M9 12h6m-6 4h6',
+ 'cube':'M12 3l9 5v9l-9 5-9-5V8z M3 8l9 5 9-5M12 13v9',
+ 'return-up-back':'M8 4l-5 5 5 5M3 9h10a7 7 0 0 1 7 7v4',
+ settings:'M12 3l2 3 4-.2 1.5 3.6L22 12l-2.5 2.6-1.5 3.6-4-.2-2 3-2-3-4 .2-1.5-3.6L2 12l2.5-2.6L6 5.8l4 .2z M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
+
  home:'M3 10.5L12 3l9 7.5V21h-6v-7H9v7H3z',
  grid:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
  heart:'M20.8 4.8c-2.3-2.4-6.2-1.7-8.8 1.4C9.4 3.1 5.5 2.4 3.2 4.8c-2.5 2.6-2 6.3.6 8.9L12 21l8.2-7.3c2.6-2.6 3.1-6.3.6-8.9z',
@@ -124,10 +146,10 @@ function ProductGallery({images,photo,setPhoto,name}){
  const index=Math.max(0,Math.min(photo,images.length-1));
  function move(i){const n=Math.max(0,Math.min(i,images.length-1));Z(false);setPhoto(n);gallery.current?.scrollTo({x:n*width,animated:true});}
  useEffect(()=>{if(!open||Platform.OS!=='web')return;function key(e){if(e.key==='Escape')O(false);if(e.key==='ArrowRight')move(index+1);if(e.key==='ArrowLeft')move(index-1);}document.addEventListener('keydown',key);return()=>document.removeEventListener('keydown',key);},[open,index,width]);
- return <><Pressable accessibilityRole="button" accessibilityLabel="Open product photo full screen" disabled={!images.length} onPress={()=>{Z(false);O(true);}}><ProductImage uri={images[index]} style={s.detailPhoto}/>{!!images.length&&<View pointerEvents="none" style={{position:'absolute',bottom:12,right:12,backgroundColor:'#171922bb',borderRadius:20,padding:9}}><Ionicons name="expand-outline" size={22} color="white"/></View>}</Pressable>
- <Modal visible={open} animationType="fade" presentationStyle="fullScreen" onRequestClose={()=>O(false)}><SafeAreaView style={{flex:1,backgroundColor:'#08080b'}}><View style={{flexDirection:'row',alignItems:'center',padding:14,gap:12}}><Pressable accessibilityLabel="Close gallery" onPress={()=>O(false)} style={{padding:10}}><Ionicons name="close" size={30} color="white"/></Pressable><Text numberOfLines={1} style={{color:'white',flex:1,fontWeight:'700'}}>{name}</Text><Text style={{color:'white'}}>{index+1} / {images.length}</Text></View>
+ return <><Pressable accessibilityRole="button" accessibilityLabel="Open product photo full screen" disabled={!images.length} onPress={()=>{Z(false);O(true);}}><ProductImage uri={images[index]} style={s.detailPhoto}/>{!!images.length&&<View pointerEvents="none" style={{position:'absolute',bottom:12,right:12,backgroundColor:'#171922bb',borderRadius:20,padding:9}}><Icon name="expand-outline" size={22} color="white"/></View>}</Pressable>
+ <Modal visible={open} animationType="fade" presentationStyle="fullScreen" onRequestClose={()=>O(false)}><SafeAreaView style={{flex:1,backgroundColor:'#08080b'}}><View style={{flexDirection:'row',alignItems:'center',padding:14,gap:12}}><Pressable accessibilityLabel="Close gallery" onPress={()=>O(false)} style={{padding:10}}><Icon name="close" size={30} color="white"/></Pressable><Text numberOfLines={1} style={{color:'white',flex:1,fontWeight:'700'}}>{name}</Text><Text style={{color:'white'}}>{index+1} / {images.length}</Text></View>
  <View style={{flex:1,minHeight:0}}>{zoom?<ScrollView horizontal contentContainerStyle={{alignItems:'center'}}><ScrollView contentContainerStyle={{alignItems:'center',justifyContent:'center'}}><Image source={{uri:images[index]}} resizeMode="contain" style={{width:width*2,height:Math.max(200,height-180)*2}}/></ScrollView></ScrollView>:<ScrollView ref={gallery} horizontal pagingEnabled showsHorizontalScrollIndicator={false} onLayout={()=>gallery.current?.scrollTo({x:index*width,animated:false})} onMomentumScrollEnd={e=>setPhoto(Math.max(0,Math.min(images.length-1,Math.round(e.nativeEvent.contentOffset.x/width))))} style={{flex:1}}>{images.map((uri,i)=><View key={uri+i} style={{width,flex:1,justifyContent:'center'}}><ProductImage uri={uri} style={{width:'100%',height:'100%'}}/></View>)}</ScrollView>}</View>
- <View style={{flexDirection:'row',justifyContent:'space-between',alignItems:'center',padding:12}}><Pressable accessibilityLabel="Previous photo" disabled={index===0} onPress={()=>move(index-1)} style={{padding:10,opacity:index===0?.3:1}}><Ionicons name="chevron-back" size={28} color="white"/></Pressable><Pressable accessibilityLabel={zoom?'Reset zoom':'Zoom image'} onPress={()=>Z(!zoom)} style={{padding:10}}><Ionicons name={zoom?'remove-circle-outline':'add-circle-outline'} size={28} color="white"/></Pressable><Pressable accessibilityLabel="Next photo" disabled={index===images.length-1} onPress={()=>move(index+1)} style={{padding:10,opacity:index===images.length-1?.3:1}}><Ionicons name="chevron-forward" size={28} color="white"/></Pressable></View>
+ <View style={{flexDirection:'row',justifyContent:'space-between',alignItems:'center',padding:12}}><Pressable accessibilityLabel="Previous photo" disabled={index===0} onPress={()=>move(index-1)} style={{padding:10,opacity:index===0?.3:1}}><Icon name="chevron-back" size={28} color="white"/></Pressable><Pressable accessibilityLabel={zoom?'Reset zoom':'Zoom image'} onPress={()=>Z(!zoom)} style={{padding:10}}><Icon name={zoom?'remove-circle-outline':'add-circle-outline'} size={28} color="white"/></Pressable><Pressable accessibilityLabel="Next photo" disabled={index===images.length-1} onPress={()=>move(index+1)} style={{padding:10,opacity:index===images.length-1?.3:1}}><Icon name="chevron-forward" size={28} color="white"/></Pressable></View>
  <ScrollView horizontal style={{flexGrow:0}} contentContainerStyle={{padding:10,gap:8}}>{images.map((uri,i)=><Pressable key={uri+i} accessibilityLabel={'Photo '+(i+1)} onPress={()=>move(i)} style={{borderWidth:2,borderColor:i===index?COLORS.red:'#444',borderRadius:8,overflow:'hidden'}}><ProductImage uri={uri} style={{width:58,height:58,backgroundColor:'white'}}/></Pressable>)}</ScrollView></SafeAreaView></Modal></>;
 }
 
@@ -463,42 +485,185 @@ function StoreAdvertisements(){
  </View>;
 }
 
-function CustomerSupport({session,close,signIn}){
- const uid=session?.user?.id;
- const [rows,M]=useState([]),[body,B]=useState(''),[error,E]=useState(''),[busy,Q]=useState(false),[ready,D]=useState(false),[blocked,K]=useState(false),[urls,V]=useState({}),[share,H]=useState(false),[info,F]=useState({}),[recording,R]=useState(false);
- const rec=useRef(null),stream=useRef(null),alive=useRef(true),lock=useRef(false);
- useEffect(()=>{alive.current=true;return()=>{alive.current=false;stream.current?.getTracks().forEach(t=>t.stop());};},[]);
- useEffect(()=>{if(!uid)return;let live=true;async function load(){try{let {data,error}=await db.from('support_threads').select('*').eq('customer_id',uid).maybeSingle();if(error)throw error;if(!data){const result=await db.from('support_threads').insert({customer_id:uid});if(result.error&&result.error.code!=='23505')throw result.error;}const result=await db.from('support_messages').select('*').eq('customer_id',uid).order('created_at',{ascending:false}).limit(200);if(result.error)throw result.error;if(live){M((result.data||[]).reverse());K(!!data?.blocked);D(true);}}catch(e){if(live)E(e.message);}}load();const t=setInterval(load,3000);return()=>{live=false;clearInterval(t);};},[uid]);
- useEffect(()=>{let live=true;Promise.all(rows.filter(m=>m.attachment_path&&!urls[m.id]).map(async m=>{const {data}=await db.storage.from('support-private').createSignedUrl(m.attachment_path,3600);return [m.id,data?.signedUrl];})).then(p=>{if(live&&p.some(x=>x[1]))V(old=>({...old,...Object.fromEntries(p.filter(x=>x[1]))}));});return()=>{live=false;};},[rows,urls]);
- async function send(file,custom){if(!uid||!ready||blocked||lock.current||!alive.current)return;const value=custom??body.trim();if(!file&&!value)return;lock.current=true;Q(true);E('');try{let path=null,type=null;if(file){type=file.type.split('/')[0];if(!['image','video','audio'].includes(type)||file.size>52428800)throw Error('Choose media under 50 MB');path=uid+'/'+Crypto.randomUUID()+'-'+file.name.replace(/[^a-zA-Z0-9._-]/g,'_');const {error}=await db.storage.from('support-private').upload(path,file,{contentType:file.type});if(error)throw error;}const {data,error}=await db.from('support_messages').insert({customer_id:uid,body:file?'':value,attachment_path:path,attachment_type:type}).select().single();if(error)throw error;if(alive.current){M(old=>old.some(m=>m.id===data.id)?old:[...old,data]);if(!file&&custom===undefined)B('');if(custom!==undefined){H(false);F({});}}}catch(e){if(alive.current)E(e.message);}finally{lock.current=false;if(alive.current)Q(false);}}
- async function record(){try{if(recording){rec.current.stop();return;}const st=await navigator.mediaDevices.getUserMedia({audio:true});if(!alive.current){st.getTracks().forEach(t=>t.stop());return;}stream.current=st;const mime=['audio/mp4','audio/webm','audio/ogg'].find(x=>MediaRecorder.isTypeSupported(x));if(!mime){st.getTracks().forEach(t=>t.stop());throw Error('Recording format unavailable');}const r=new MediaRecorder(st,{mimeType:mime});rec.current=r;const chunks=[];r.ondataavailable=e=>chunks.push(e.data);r.onstop=()=>{st.getTracks().forEach(t=>t.stop());if(alive.current){R(false);send(new File(chunks,'voice.'+mime.split('/')[1],{type:mime}));}};r.start();R(true);}catch(e){E(e.message);}}
- async function download(m){if(m.attachment_type!=='image')return;try{const {data,error}=await db.storage.from('support-private').download(m.attachment_path);if(error)throw error;const url=globalThis.URL.createObjectURL(data);const a=document.createElement('a');a.href=url;a.download=m.attachment_path.split('/').pop();a.click();setTimeout(()=>globalThis.URL.revokeObjectURL(url),1000);}catch(e){E(e.message);}}
- const [menu,J]=useState(false),[pending,A]=useState(null),[viewer,showViewer]=useState(null);
- const list=useRef(null);
- const disabled=busy||blocked||!ready;
- function pick(accept,capture){if(Platform.OS!=='web'||disabled||recording)return;const input=document.createElement('input');input.type='file';input.accept=accept;if(capture)input.setAttribute('capture','environment');input.onchange=()=>{if(input.files?.[0]){A(input.files[0]);J(false);}};input.click();}
- const round=(name,label,fn,primary=false,off=false)=><Pressable accessibilityRole="button" accessibilityLabel={label} disabled={off} onPress={fn} style={{width:44,height:44,borderRadius:22,backgroundColor:primary?'#bc2445':'#34343c',alignItems:'center',justifyContent:'center',opacity:off?.45:1}}><Ionicons name={name} size={23} color="white"/></Pressable>;
- const fields=['Full name','Email','Phone','Street address','Apartment / Unit','City','State','ZIP code','Country'];
- return <View style={{position:'absolute',top:0,bottom:0,left:0,right:0,zIndex:100,backgroundColor:'#202026'}}>
- <View style={{backgroundColor:'#15151b',padding:12,flexDirection:'row',alignItems:'center',gap:10}}>{round('chevron-back','Close chat',close)}<View style={{width:42,height:42,borderRadius:21,backgroundColor:COLORS.red,alignItems:'center',justifyContent:'center'}}><Text style={{color:'white',fontSize:26,fontWeight:'900',fontStyle:'italic'}}>U</Text></View><View style={{flex:1}}><Text style={{color:'white',fontWeight:'800',fontSize:16}}>ULTRA SNEAKERS</Text><Text style={{color:'#b7b7c1',fontSize:12}}>Customer Support · Private chat</Text></View></View>
- {!uid?<View style={{backgroundColor:COLORS.bg,flex:1,padding:16}}><Empty icon="person-outline" title="Sign in to chat" description="Your messages are private to your account." button="Sign in" onPress={signIn}/></View>:<>
- <View style={{flex:1}}><View pointerEvents="none" style={{position:'absolute',top:0,bottom:0,left:0,right:0,alignItems:'center',justifyContent:'center'}}><Text style={{color:'#33333d',fontSize:100,fontWeight:'900',fontStyle:'italic'}}>U</Text><Text style={{color:'#3c303a',fontSize:25,fontWeight:'900',letterSpacing:3}}>ULTRA SNEAKERS</Text></View>
- <ScrollView ref={list} onContentSizeChange={()=>list.current?.scrollToEnd({animated:false})} keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:14,gap:9}}><Text style={{alignSelf:'center',color:'#b9b9c3',backgroundColor:'#303039',borderRadius:12,padding:8,fontSize:12}}>Private conversation</Text>{!rows.length&&<Text style={{color:'white',backgroundColor:'#34343d',alignSelf:'flex-start',padding:12,borderRadius:15}}>Welcome! How can we help you?</Text>}{rows.map(m=><View key={m.id} style={{alignSelf:m.sender_id===uid?'flex-end':'flex-start',maxWidth:'88%',minWidth:80,backgroundColor:m.sender_id===uid?'#a91f40':'#35353e',padding:11,borderRadius:16,gap:6}}>{!!m.body&&<Text selectable style={{color:'white',fontSize:16}}>{m.body.split(/(https?:\/\/[^\s]+)/g).map((v,i)=>/^https?:\/\//.test(v)?<Text key={i} style={{color:'#bde1ff',textDecorationLine:'underline'}} onPress={()=>Linking.openURL(v)}>{v}</Text>:v)}</Text>}{urls[m.id]&&<>{m.attachment_type==='image'?<Pressable accessibilityLabel="Open full screen image" onPress={()=>showViewer(m)}><Image source={{uri:urls[m.id]}} style={{width:220,height:180,borderRadius:10}} resizeMode="contain"/></Pressable>:m.attachment_type==='video'?<Pressable accessibilityLabel="Open full screen video" onPress={()=>showViewer(m)} style={{backgroundColor:'#111',borderRadius:10,overflow:'hidden',alignItems:'center',padding:8}}>{Platform.OS==='web'&&React.createElement('video',{src:urls[m.id],preload:'metadata',muted:true,style:{width:220,maxWidth:'100%',maxHeight:180,pointerEvents:'none'}})}<Text style={{color:'white'}}>▶ Open video</Text></Pressable>:Platform.OS==='web'?React.createElement('audio',{src:urls[m.id],controls:true,controlsList:'nodownload',style:{maxWidth:'100%',width:240}}):<Action secondary label="Play audio" onPress={()=>Linking.openURL(urls[m.id])}/>}{m.attachment_type==='image'&&<Pressable onPress={()=>Platform.OS==='web'?download(m):Linking.openURL(urls[m.id])}><Text style={{color:'white'}}><Ionicons name="download-outline" size={18}/> Download image</Text></Pressable>}</>}<Text style={{color:'#dedee4',fontSize:11,textAlign:'right'}}>{new Date(m.created_at).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}{m.sender_id===uid?'  ✓':''}</Text></View>)}</ScrollView></View>
- {!!error&&<Text style={{color:'#ffb6c5',padding:8}}>{error}</Text>}{blocked&&<Text style={{color:'white',padding:8}}>Messaging is unavailable for this account.</Text>}
- {share?<View style={{backgroundColor:COLORS.bg,padding:12,maxHeight:300}}><ScrollView keyboardShouldPersistTaps="handled">{fields.map(k=><CheckoutField key={k} label={k} value={info[k]??(k==='Email'?session.user.email||'':'')} onChange={v=>F(old=>({...old,[k]:v}))}/>)}<Action label="Send information" disabled={disabled} onPress={()=>send(null,'Customer information:\n'+fields.map(k=>k+': '+(info[k]??(k==='Email'?session.user.email||'':''))).join('\n'))}/><Action secondary label="Cancel" onPress={()=>H(false)}/></ScrollView></View>:<View style={{backgroundColor:'#15151b',padding:9,gap:9}}>
- {menu&&<View style={{flexDirection:'row',flexWrap:'wrap',justifyContent:'space-around',gap:12,padding:12}}>{[['images-outline','Photos & videos',()=>pick('image/*,video/*')],['musical-notes-outline','Audio file',()=>pick('audio/*')],['person-circle-outline','My information',()=>{J(false);H(true); }]].map(([icon,label,fn])=><Pressable key={label} onPress={fn} style={{alignItems:'center',gap:6}}><Ionicons name={icon} size={28} color="#ff9db5"/><Text style={{color:'white',fontSize:12}}>{label}</Text></Pressable>)}</View>}
- {pending&&<View style={{flexDirection:'row',alignItems:'center',gap:8}}><Text numberOfLines={1} style={{color:'white',flex:1}}>{pending.name}</Text>{round('close','Remove attachment',()=>A(null),false,busy)}{round('send','Send attachment',async()=>{const f=pending;A(null);await send(f);},true,disabled)}</View>}
- <View style={{flexDirection:'row',alignItems:'center',gap:7}}>{round(menu?'close':'add','Attachments',()=>J(!menu),false,disabled||recording)}<View style={{flex:1,minWidth:0,backgroundColor:'#34343c',borderRadius:24,paddingHorizontal:13,minHeight:44,justifyContent:'center'}}>{recording?<Text style={{color:'#ff9db5'}}>● Recording voice…</Text>:<TextInput accessibilityLabel="Message" placeholder="Message..." placeholderTextColor="#b8b8c2" style={{color:'white',fontSize:16,maxHeight:100,paddingVertical:10}} value={body} onChangeText={B} multiline maxLength={12000} editable={!disabled}/>}</View>{!recording&&!body.trim()&&round('camera-outline','Camera',()=>pick('image/*',true),false,disabled||Platform.OS!=='web')}{round(recording?'stop':body.trim()?'send':'mic-outline',recording?'Stop and send voice':body.trim()?'Send message':'Record voice',()=>recording?record():body.trim()?send():record(),true,disabled||(!body.trim()&&Platform.OS!=='web'))}</View></View>}</>}
- {viewer&&urls[viewer.id]&&<View style={{position:'absolute',top:0,bottom:0,left:0,right:0,zIndex:200,backgroundColor:'#08080b',padding:12}}><View style={{flexDirection:'row',justifyContent:'space-between',alignItems:'center'}}>{round('close','Close viewer',()=>showViewer(null))}{viewer.attachment_type==='image'&&round('download-outline','Download image',()=>Platform.OS==='web'?download(viewer):Linking.openURL(urls[viewer.id]))}</View><View style={{flex:1,justifyContent:'center',alignItems:'center'}}>{viewer.attachment_type==='image'?<Image source={{uri:urls[viewer.id]}} style={{width:'100%',height:'100%'}} resizeMode="contain"/>:Platform.OS==='web'?React.createElement('video',{src:urls[viewer.id],controls:true,autoPlay:true,playsInline:true,controlsList:'nodownload',style:{width:'100%',maxHeight:'100%'}}):<Action label="Play video" onPress={()=>Linking.openURL(urls[viewer.id])}/>}</View></View>}
+const CHAT_WALLPAPER=require('./assets/chat-wallpaper.webp');
+const chatTime=value=>{const d=new Date(value);return Number.isNaN(d.getTime())?'':d.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'});};
+function chatDate(value){
+ const d=new Date(value);if(Number.isNaN(d.getTime()))return '';
+ const today=new Date(),yesterday=new Date();yesterday.setDate(today.getDate()-1);
+ if(d.toDateString()===today.toDateString())return 'Today';
+ if(d.toDateString()===yesterday.toDateString())return 'Yesterday';
+ return d.toLocaleDateString('en-US',{month:'short',day:'numeric',year:d.getFullYear()===today.getFullYear()?undefined:'numeric'});
+}
+function ChatAvatar({small=false}){
+ return <View style={[cs.avatar,small&&cs.avatarSmall]}><Text style={[cs.avatarLetter,small&&{fontSize:16}]}>U</Text></View>;
+}
+function ChatButton({icon,label,onPress,disabled=false,primary=false,dark=false}){
+ return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{disabled}} onPress={onPress} disabled={disabled} style={({pressed})=>[cs.iconButton,primary&&cs.primaryButton,dark&&cs.darkButton,disabled&&{opacity:.38},pressed&&{opacity:.72}]}><Icon name={icon} size={22} color={primary||dark?'white':COLORS.text}/></Pressable>;
+}
+function VoiceMessage({uri}){
+ const ref=useRef(null),[playing,P]=useState(false),[failed,F]=useState(false),[progress,T]=useState(0);
+ useEffect(()=>{P(false);F(false);T(0);},[uri]);
+ async function toggle(){try{if(!ref.current)return;if(playing)ref.current.pause();else await ref.current.play();}catch{F(true);P(false);}}
+ if(Platform.OS!=='web')return <View style={cs.voice}><Icon name="volume-medium-outline" color={COLORS.muted}/><Text style={cs.mediaLabel}>Voice message · unavailable here</Text></View>;
+ return <View style={cs.voice}>
+ {React.createElement('audio',{ref,src:uri,preload:'none',onPlay:()=>P(true),onPause:()=>P(false),onEnded:()=>{P(false);T(0);},onTimeUpdate:e=>{const a=e.currentTarget;T(Number.isFinite(a.duration)&&a.duration>0?a.currentTime/a.duration:0);},onError:()=>{P(false);F(true);}})}
+ <ChatButton icon={failed?'volume-mute-outline':playing?'pause':'play'} label={failed?'Voice message unavailable':playing?'Pause voice message':'Play voice message'} disabled={failed} onPress={toggle}/>
+ <View style={{flex:1,gap:5}}><Text style={cs.mediaLabel}>{failed?'Voice message unavailable':'Voice message'}</Text><View style={cs.progressTrack}><View style={[cs.progressFill,{width:Math.round(progress*100)+'%'}]}/></View></View>
  </View>;
 }
+function CustomerSupport({session,close,signIn}){
+ const uid=session?.user?.id, {width}=useWindowDimensions();
+ const [rows,M]=useState([]),[body,B]=useState(''),[error,E]=useState(''),[busy,Q]=useState(false),[ready,D]=useState(false),[blocked,K]=useState(false),[urls,V]=useState({}),[share,H]=useState(false),[info,F]=useState({});
+ const [menu,J]=useState(false),[pending,A]=useState(null),[preview,PV]=useState(''),[viewer,showViewer]=useState(null);
+ const list=useRef(null),alive=useRef(true),lock=useRef(false),nearBottom=useRef(true),signing=useRef(new Set()),urlTimes=useRef({}),mediaFailures=useRef({});
+ useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
+ useEffect(()=>{if(!uid)return;let live=true,running=false;async function load(){if(running||lock.current)return;running=true;try{let {data,error}=await db.from('support_threads').select('*').eq('customer_id',uid).maybeSingle();if(error)throw error;if(!data){const result=await db.from('support_threads').insert({customer_id:uid});if(result.error&&result.error.code!=='23505')throw result.error;}const result=await db.from('support_messages').select('*').eq('customer_id',uid).order('created_at',{ascending:false}).limit(200);if(result.error)throw result.error;if(live&&!lock.current){const next=(result.data||[]).reverse();M(old=>JSON.stringify(old)===JSON.stringify(next)?old:next);K(!!data?.blocked);D(true);}}catch(e){if(live)E(e.message||'Unable to load messages.');}finally{running=false;}}load();const t=setInterval(load,3000);return()=>{live=false;clearInterval(t);};},[uid]);
+ async function refreshMedia(m,force=false){
+  if(!m.attachment_path||signing.current.has(m.id)||(!force&&Date.now()-(urlTimes.current[m.id]||0)<55*60*1000))return;
+  signing.current.add(m.id);urlTimes.current[m.id]=Date.now();
+  try{const {data,error}=await db.storage.from('support-private').createSignedUrl(m.attachment_path,3600);if(error||!data?.signedUrl)throw error||Error('Attachment unavailable');if(alive.current){V(old=>({...old,[m.id]:data.signedUrl}));}}
+  catch{if(alive.current)V(old=>({...old,[m.id]:null}));}
+  finally{signing.current.delete(m.id);}
+ }
+ useEffect(()=>{if(!uid)return;rows.filter(m=>m.attachment_path).forEach(m=>refreshMedia(m));const timer=setInterval(()=>rows.filter(m=>m.attachment_path).forEach(m=>refreshMedia(m)),60000);return()=>clearInterval(timer);},[uid,rows]);
+ function mediaError(m){if(mediaFailures.current[m.id]!==urls[m.id]){mediaFailures.current[m.id]=urls[m.id];V(old=>({...old,[m.id]:null}));}}
+ useEffect(()=>{if(!pending||Platform.OS!=='web'){PV('');return;}const url=globalThis.URL.createObjectURL(pending);PV(url);return()=>globalThis.URL.revokeObjectURL(url);},[pending]);
+ async function send(file,custom){
+  if(!uid||!ready||blocked||lock.current||!alive.current)return false;
+  const value=custom??body.trim();if(!file&&!value)return false;
+  lock.current=true;Q(true);E('');try{
+   let path=null,type=null;
+   if(file){type=file.type.split('/')[0];if(!['image','video'].includes(type)||file.size>52428800)throw Error('Choose a photo or video under 50 MB.');path=uid+'/'+Crypto.randomUUID()+'-'+file.name.replace(/[^a-zA-Z0-9._-]/g,'_');const {error}=await db.storage.from('support-private').upload(path,file,{contentType:file.type});if(error)throw error;}
+   const {data,error}=await db.from('support_messages').insert({customer_id:uid,body:value,attachment_path:path,attachment_type:type}).select().single();if(error)throw error;
+   if(alive.current){nearBottom.current=true;M(old=>old.some(m=>m.id===data.id)?old:[...old,data]);if(custom===undefined)B('');if(custom!==undefined){H(false);F({});}if(file)A(null);J(false);list.current?.scrollToEnd({animated:true});}return true;
+  }catch(e){if(alive.current)E(e.message||'Unable to send. Try again.');return false;}finally{lock.current=false;if(alive.current)Q(false);}
+ }
+ async function download(m){
+  if(m.attachment_type!=='image')return;
+  if(Platform.OS!=='web'){if(urls[m.id])Linking.openURL(urls[m.id]);return;}
+  try{const {data,error}=await db.storage.from('support-private').download(m.attachment_path);if(error)throw error;const url=globalThis.URL.createObjectURL(data),a=document.createElement('a');a.href=url;a.download=m.attachment_path.split('/').pop();document.body.appendChild(a);a.click();a.remove();setTimeout(()=>globalThis.URL.revokeObjectURL(url),30000);}catch(e){E(e.message||'Unable to download photo.');}
+ }
+ const disabled=busy||blocked||!ready, canSend=!!body.trim()||!!pending;
+ function pick(accept,capture){
+  if(Platform.OS!=='web'||disabled)return;const input=document.createElement('input');input.type='file';input.accept=accept;if(capture)input.setAttribute('capture','environment');
+  input.onchange=()=>{const file=input.files?.[0];if(!file)return;if(!/^(image|video)\//.test(file.type)||file.size>52428800){E('Choose a photo or video under 50 MB.');return;}E('');A(file);J(false);};input.click();
+ }
+ function openMedia(m){if(urls[m.id])showViewer(m);else refreshMedia(m,true);}
+ useEffect(()=>{if(!viewer||Platform.OS!=='web')return;const esc=e=>{if(e.key==='Escape')showViewer(null);};document.addEventListener('keydown',esc);return()=>document.removeEventListener('keydown',esc);},[viewer]);
+ const fields=['Full name','Email','Phone','Street address','Apartment / Unit','City','State','ZIP code','Country'];
+ const mediaWidth=Math.min(272,Math.max(160,width*.68));
+ const entries=rows.map((m,i)=>({m,own:m.sender_id===uid,newDay:!i||new Date(rows[i-1].created_at).toDateString()!==new Date(m.created_at).toDateString(),showAvatar:i===rows.length-1||rows[i+1].sender_id!==m.sender_id||new Date(rows[i+1].created_at).toDateString()!==new Date(m.created_at).toDateString()}));
+ function renderMedia(m){
+  const kind=m.attachment_type,uri=urls[m.id];
+  if(!m.attachment_path)return null;
+  if(!uri)return <Pressable accessibilityRole="button" accessibilityLabel="Retry attachment" onPress={()=>refreshMedia(m,true)} style={cs.mediaUnavailable}><Icon name={uri===null?'refresh-outline':'image-outline'} color={COLORS.muted}/><Text style={cs.mediaLabel}>{uri===null?'Attachment unavailable · Retry':'Loading attachment…'}</Text></Pressable>;
+  if(kind==='audio')return <VoiceMessage uri={uri}/>;
+  if(kind!=='image'&&kind!=='video')return <Text style={cs.mediaLabel}>Attachment unavailable</Text>;
+  return <View style={{width:mediaWidth,maxWidth:'100%',gap:4}}>
+   <Pressable accessibilityRole="button" accessibilityLabel={kind==='image'?'Open full screen image':'Open full screen video'} onPress={()=>openMedia(m)} style={cs.mediaFrame}>
+    {kind==='image'?<Image source={{uri}} resizeMode="contain" style={{width:'100%',height:mediaWidth,backgroundColor:'#f5f6f8'}} onError={()=>mediaError(m)}/>:Platform.OS==='web'?React.createElement('video',{src:uri,preload:'metadata',muted:true,playsInline:true,onError:()=>mediaError(m),style:{display:'block',width:'100%',height:mediaWidth*.72,objectFit:'contain',pointerEvents:'none',background:'#22232b'}}):<View style={{height:146,backgroundColor:'#25242a'}}/>}
+    <View pointerEvents="none" style={kind==='video'?cs.playOverlay:cs.expandOverlay}><Icon name={kind==='video'?'play':'expand-outline'} size={kind==='video'?27:18} color="white"/></View>
+   </Pressable>
+   {kind==='image'&&<Pressable accessibilityRole="button" accessibilityLabel="Download image" onPress={()=>download(m)} style={cs.download}><Icon name="download-outline" size={18} color={COLORS.red}/><Text style={cs.downloadLabel}>Save photo</Text></Pressable>}
+  </View>;
+ }
+ return <KeyboardAvoidingView behavior={Platform.OS==='ios'?'padding':undefined} style={cs.screen}>
+  <View style={cs.header}><ChatButton icon="chevron-back" label="Close chat" onPress={close}/><ChatAvatar/><View style={{flex:1,minWidth:0,gap:3}}><Text style={cs.headerTitle} numberOfLines={1}>ULTRA SNEAKERS</Text><Text style={cs.headerSubtitle}>Customer support</Text></View><View accessibilityLabel="Private conversation" style={cs.privacyIcon}><Icon name="lock-closed-outline" size={17} color={COLORS.red}/></View></View>
+  {!uid?<View style={cs.conversation}><Image source={CHAT_WALLPAPER} accessible={false} resizeMode="cover" style={cs.wallpaper}/><View style={{flex:1,justifyContent:'flex-end',padding:20}}><View style={cs.guestCard}><ChatAvatar/><Text style={{fontSize:20,fontWeight:'800',color:COLORS.text}}>Sign in to chat</Text><Text style={{fontSize:14,color:COLORS.muted,textAlign:'center'}}>Your messages are private to your account.</Text><Action label="Sign in" onPress={signIn}/></View></View></View>:<>
+   <View style={cs.conversation}>
+    <Image source={CHAT_WALLPAPER} accessible={false} resizeMode="cover" style={cs.wallpaper}/>
+    <View pointerEvents="none" style={cs.wallpaperVeil}/>
+    <ScrollView ref={list} style={{flex:1}} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} scrollEventThrottle={32} onScroll={e=>{const {contentOffset,contentSize,layoutMeasurement}=e.nativeEvent;nearBottom.current=contentSize.height-contentOffset.y-layoutMeasurement.height<110;}} onContentSizeChange={()=>{if(nearBottom.current)list.current?.scrollToEnd({animated:false});}} contentContainerStyle={cs.messages}>
+     <View style={cs.privatePill}><Icon name="lock-closed-outline" size={12} color="#686675"/><Text style={cs.privateText}>Private conversation</Text></View>
+     {!ready&&!error&&<ActivityIndicator color={COLORS.red}/>}
+     {ready&&!rows.length&&<View style={cs.messageLine}><ChatAvatar small/><View style={[cs.bubble,cs.incoming]}><Text style={cs.messageText}>Welcome to Ultra Sneakers! How can we help you?</Text></View></View>}
+     {entries.map(({m,own,newDay,showAvatar})=><React.Fragment key={m.id}>
+      {newDay&&<Text style={cs.date}>{chatDate(m.created_at)}</Text>}
+      <View style={[cs.messageLine,own&&cs.ownLine]}>{!own&&(showAvatar?<ChatAvatar small/>:<View style={{width:28}}/>)}
+       <View style={[cs.messageGroup,own&&{alignItems:'flex-end'}]}>
+        <View style={[cs.bubble,own?cs.outgoing:cs.incoming,!!m.attachment_path&&cs.mediaBubble]}>
+         {renderMedia(m)}
+         {!!m.body&&<Text selectable style={[cs.messageText,!!m.attachment_path&&{paddingHorizontal:5,paddingBottom:3}]}>{m.body.split(/(https?:\/\/[^\s]+)/g).map((v,i)=>/^https?:\/\//.test(v)?<Text key={i} style={cs.link} onPress={()=>Linking.openURL(v)}>{v}</Text>:v)}</Text>}
+        </View>
+        <View style={cs.timestamp}><Text style={cs.timeText}>{chatTime(m.created_at)}</Text>{own&&<Icon name="checkmark" size={13} color={COLORS.red}/>}</View>
+       </View>
+      </View>
+     </React.Fragment>)}
+    </ScrollView>
+   </View>
+   {!!error&&<View style={cs.alert}><Icon name="alert-circle-outline" size={19} color={COLORS.red}/><Text accessibilityLiveRegion="polite" style={{flex:1,color:'#8d2038',fontSize:13}}>{error}</Text><ChatButton icon="close" label="Dismiss error" onPress={()=>E('')}/></View>}
+   {blocked&&<Text style={cs.blocked}>Messaging is unavailable for this account.</Text>}
+   {share?<View style={cs.share}><View style={cs.shareHeader}><Text style={cs.headerTitle}>My information</Text><ChatButton icon="close" label="Cancel" onPress={()=>H(false)}/></View><ScrollView keyboardShouldPersistTaps="handled">{fields.map(k=><CheckoutField key={k} label={k} value={info[k]??(k==='Email'?session.user.email||'':'')} onChange={v=>F(old=>({...old,[k]:v}))}/>)}<Action label="Send information" disabled={disabled} onPress={()=>send(null,'Customer information:\n'+fields.map(k=>k+': '+(info[k]??(k==='Email'?session.user.email||'':''))).join('\n'))}/></ScrollView></View>:<View style={cs.composer}>
+    {menu&&<View style={cs.attachments}>{[['images-outline','Photos & videos',()=>pick('image/*,video/*')],['camera-outline','Camera',()=>pick('image/*',true)],['person-circle-outline','My information',()=>{J(false);H(true);}]].map(([icon,label,fn],i)=><Pressable key={label} accessibilityRole="button" accessibilityLabel={label} disabled={i<2&&Platform.OS!=='web'} onPress={fn} style={cs.attachmentOption}><View style={cs.attachmentIcon}><Icon name={icon} size={23} color={COLORS.red}/></View><Text style={cs.attachmentLabel}>{label}</Text></Pressable>)}</View>}
+    {pending&&<View style={cs.pending}>{pending.type.startsWith('image/')&&preview?<Image source={{uri:preview}} style={cs.pendingPhoto} resizeMode="cover"/>:<View style={cs.pendingPhoto}><Icon name="film-outline" size={23} color={COLORS.red}/></View>}<View style={{flex:1,minWidth:0,gap:3}}><Text style={cs.mediaLabel} numberOfLines={1}>{pending.name}</Text><Text style={cs.timeText}>{(pending.size/1024/1024).toFixed(1)} MB · Ready to send</Text></View><ChatButton icon="close" label="Remove attachment" onPress={()=>A(null)} disabled={busy}/></View>}
+    <View style={cs.composerRow}><ChatButton icon={menu?'close':'add'} label="Attachments" onPress={()=>J(!menu)} disabled={disabled}/><View style={cs.inputWrap}><TextInput accessibilityLabel="Message" placeholder="Message..." placeholderTextColor="#8b8791" style={cs.input} value={body} onChangeText={B} multiline maxLength={12000} editable={!disabled}/>{!pending&&!body.trim()&&Platform.OS==='web'&&<ChatButton icon="camera-outline" label="Camera" onPress={()=>pick('image/*',true)} disabled={disabled}/>}</View>{busy?<View style={cs.sending}><ActivityIndicator color={COLORS.red}/></View>:<ChatButton icon="send-outline" label={pending?'Send attachment':'Send message'} primary onPress={()=>send(pending)} disabled={disabled||!canSend}/>}</View>
+   </View>}
+  </>}
+  {viewer&&<Modal visible animationType="fade" presentationStyle="fullScreen" onRequestClose={()=>showViewer(null)}><SafeAreaView style={cs.viewer}><View style={cs.viewerHeader}><ChatButton icon="close" label="Close viewer" dark onPress={()=>showViewer(null)}/><Text style={cs.viewerTitle}>{viewer.attachment_type==='image'?'Photo':'Video'}</Text>{viewer.attachment_type==='image'?<ChatButton icon="download-outline" label="Download image" dark onPress={()=>download(viewer)}/>:<View style={{width:44}}/>}</View><View style={cs.viewerContent}>{!urls[viewer.id]?<Text style={{color:'white'}}>Attachment unavailable</Text>:viewer.attachment_type==='image'?<Image source={{uri:urls[viewer.id]}} style={{width:'100%',height:'100%'}} resizeMode="contain" onError={()=>mediaError(viewer)}/>:Platform.OS==='web'?React.createElement('video',{src:urls[viewer.id],controls:true,autoPlay:true,playsInline:true,controlsList:'nodownload',style:{width:'100%',maxHeight:'100%',objectFit:'contain'}}):<Action label="Play video" onPress={()=>Linking.openURL(urls[viewer.id])}/>}</View></SafeAreaView></Modal>}
+ </KeyboardAvoidingView>;
+}
+const cs=StyleSheet.create({
+ screen:{position:'absolute',top:0,bottom:0,left:0,right:0,zIndex:100,backgroundColor:'#fff'},
+ header:{flexDirection:'row',alignItems:'center',gap:10,paddingHorizontal:12,paddingVertical:12,backgroundColor:'#fff',borderBottomWidth:1,borderBottomColor:'#ebe8ed'},
+ iconButton:{width:44,height:44,borderRadius:22,alignItems:'center',justifyContent:'center'},
+ primaryButton:{backgroundColor:COLORS.red},darkButton:{backgroundColor:'#27272f'},
+ avatar:{width:44,height:44,borderRadius:16,backgroundColor:COLORS.red,alignItems:'center',justifyContent:'center'},
+ avatarSmall:{width:28,height:28,borderRadius:11},
+ avatarLetter:{fontSize:29,fontStyle:'italic',fontWeight:'900',color:'#fff'},
+ headerTitle:{fontSize:15,fontWeight:'800',letterSpacing:.15,color:COLORS.text},headerSubtitle:{fontSize:12,color:'#77717d'},
+ privacyIcon:{width:36,height:36,borderRadius:18,backgroundColor:'#fff1f4',alignItems:'center',justifyContent:'center'},
+ conversation:{flex:1,minHeight:0,backgroundColor:'#f1f0f4',overflow:'hidden'},
+ guestCard:{padding:18,borderRadius:24,backgroundColor:'#fffffff2',borderWidth:1,borderColor:'#e6e2ea',gap:12,alignItems:'center',maxWidth:380,width:'100%',alignSelf:'center'},
+ wallpaper:{position:'absolute',width:'100%',height:'100%',left:0,top:0},
+ wallpaperVeil:{position:'absolute',left:0,right:0,top:0,bottom:0,backgroundColor:'rgba(250,249,252,0.18)'},
+ messages:{paddingHorizontal:12,paddingTop:18,paddingBottom:18,gap:6,width:'100%',maxWidth:680,alignSelf:'center'},
+ privatePill:{alignSelf:'center',flexDirection:'row',alignItems:'center',gap:5,paddingHorizontal:11,paddingVertical:6,borderRadius:16,backgroundColor:'#ffffffd9',marginBottom:10},
+ privateText:{fontSize:11,fontWeight:'600',color:'#686675'},
+ date:{textAlign:'center',fontSize:11,fontWeight:'700',color:'#746d7a',marginTop:12,marginBottom:5},
+ messageLine:{flexDirection:'row',alignItems:'flex-end',gap:7,marginBottom:5},
+ ownLine:{justifyContent:'flex-end'},
+ messageGroup:{maxWidth:'84%',minWidth:0,alignItems:'flex-start',gap:3},
+ bubble:{paddingHorizontal:13,paddingVertical:10,borderRadius:19,borderWidth:1,maxWidth:'100%',gap:7},
+ incoming:{backgroundColor:'#fff',borderColor:'#e5e1e7',borderBottomLeftRadius:6},
+ outgoing:{backgroundColor:'#f9e4eb',borderColor:'#ead0da',borderBottomRightRadius:6},
+ messageText:{fontSize:15,lineHeight:21,color:'#24202a',flexShrink:1},
+ link:{color:'#8f2140',textDecorationLine:'underline'},
+ timestamp:{flexDirection:'row',alignItems:'center',gap:4,paddingHorizontal:5},
+ timeText:{fontSize:10,color:'#6d6873',fontWeight:'500'},
+ mediaBubble:{padding:5,paddingHorizontal:5,paddingVertical:5,backgroundColor:'#fff'},
+ mediaFrame:{overflow:'hidden',borderRadius:14,backgroundColor:'#f2f1f5',position:'relative'},
+ expandOverlay:{position:'absolute',right:8,bottom:8,width:32,height:32,borderRadius:12,backgroundColor:'#171922b8',alignItems:'center',justifyContent:'center'},
+ playOverlay:{position:'absolute',left:'50%',top:'50%',marginLeft:-24,marginTop:-24,width:48,height:48,borderRadius:24,backgroundColor:'#171922b8',alignItems:'center',justifyContent:'center'},
+ download:{flexDirection:'row',alignItems:'center',justifyContent:'center',gap:7,padding:10,minHeight:40},
+ downloadLabel:{fontSize:13,fontWeight:'700',color:COLORS.red},
+ mediaUnavailable:{flexDirection:'row',alignItems:'center',gap:8,padding:9,maxWidth:245},
+ mediaLabel:{fontSize:13,fontWeight:'600',color:'#514b58',flexShrink:1},
+ voice:{flexDirection:'row',alignItems:'center',gap:8,width:218,maxWidth:'100%',padding:6},
+ progressTrack:{backgroundColor:'#e8e2e8',height:4,borderRadius:4,overflow:'hidden'},
+ progressFill:{backgroundColor:COLORS.red,height:'100%',borderRadius:4},
+ alert:{backgroundColor:'#fff1f4',flexDirection:'row',alignItems:'center',gap:7,paddingHorizontal:12,borderTopWidth:1,borderColor:'#f2d9e1'},
+ blocked:{padding:12,backgroundColor:'#fff1f4',color:COLORS.red},
+ composer:{backgroundColor:'#fff',borderTopWidth:1,borderColor:'#e9e7eb',paddingHorizontal:10,paddingVertical:10,gap:10},
+ composerRow:{flexDirection:'row',alignItems:'flex-end',gap:7,maxWidth:680,width:'100%',alignSelf:'center'},
+ inputWrap:{flex:1,minWidth:0,flexDirection:'row',alignItems:'flex-end',borderRadius:25,backgroundColor:'#f3f2f5',borderWidth:1,borderColor:'#eae8ee',minHeight:46,paddingLeft:14,paddingRight:2},
+ input:{flex:1,fontSize:15,lineHeight:20,color:'#24202a',paddingVertical:12,maxHeight:105,minWidth:0},
+ sending:{width:44,height:44,alignItems:'center',justifyContent:'center'},
+ attachments:{flexDirection:'row',alignItems:'center',justifyContent:'space-around',gap:8,paddingVertical:6,maxWidth:680,width:'100%',alignSelf:'center'},
+ attachmentOption:{alignItems:'center',flex:1,gap:7,paddingVertical:5},
+ attachmentIcon:{width:44,height:44,borderRadius:16,backgroundColor:'#fcecf1',alignItems:'center',justifyContent:'center'},
+ attachmentLabel:{fontSize:11,fontWeight:'600',color:'#554e5a',textAlign:'center'},
+ pending:{flexDirection:'row',alignItems:'center',gap:9,padding:7,borderRadius:14,backgroundColor:'#f5f3f6',maxWidth:680,width:'100%',alignSelf:'center'},
+ pendingPhoto:{width:45,height:45,borderRadius:9,backgroundColor:'#fbe5ed',alignItems:'center',justifyContent:'center'},
+ share:{backgroundColor:'#fff',padding:12,maxHeight:320,gap:8},shareHeader:{flexDirection:'row',justifyContent:'space-between',alignItems:'center'},
+ viewer:{flex:1,backgroundColor:'#101015'},viewerHeader:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',padding:10},viewerTitle:{fontSize:15,fontWeight:'700',color:'white'},viewerContent:{flex:1,minHeight:0,alignItems:'center',justifyContent:'center'}
+});
 function AccountCenter({session,orders,orderLoading,orderError,signOut,authBusy,openSupport,checkoutConfig}){
  const [page,P]=useState(''),[filter,F]=useState('All orders'),[query,Q]=useState(''),[busy,B]=useState(false),[notice,N]=useState(''),[mail,E]=useState(''),[password,W]=useState('');
  const [profile,S]=useState(()=>session.user.user_metadata?.store_profile||{});
  const [avatar,U]=useState(()=>session.user.user_metadata?.store_avatar||null);
  async function saveAvatar(value){B(true);N('');try{const {error}=await db.auth.updateUser({data:{store_avatar:value}});if(error)throw error;U(value);N(value?'Profile photo saved.':'Profile photo removed.');}catch(e){N(e.message);}finally{B(false);}}
  function chooseAvatar(){if(busy)return;if(Platform.OS!=='web'){N('Photo selection is currently available in the web app.');return;}const input=document.createElement('input');input.type='file';input.accept='image/*';input.onchange=async()=>{const file=input.files?.[0];if(!file)return;if(file.size>20*1024*1024){N('Choose a photo under 20 MB.');return;}B(true);N('');let url;try{url=globalThis.URL.createObjectURL(file);const img=await new Promise((resolve,reject)=>{const i=document.createElement('img');i.onload=()=>resolve(i);i.onerror=()=>reject(Error('Unable to open this photo. Try JPG or PNG.'));i.src=url;});const canvas=document.createElement('canvas');canvas.width=128;canvas.height=128;const size=Math.min(img.naturalWidth,img.naturalHeight);canvas.getContext('2d').drawImage(img,(img.naturalWidth-size)/2,(img.naturalHeight-size)/2,size,size,0,0,128,128);let value=canvas.toDataURL('image/jpeg',0.65);if(value.length>18000)value=canvas.toDataURL('image/jpeg',0.4);if(value.length>18000)throw Error('Photo too complex. Choose another image.');await saveAvatar(value);}catch(e){N(e.message);B(false);}finally{if(url)globalThis.URL.revokeObjectURL(url);}};input.click();}
- const avatarView=(size)=><Pressable accessibilityRole="button" accessibilityLabel="Change profile photo" disabled={busy} onPress={chooseAvatar} style={{width:size,height:size,alignItems:'center',justifyContent:'center'}}>{avatar?<Image source={{uri:avatar}} style={{width:size,height:size,borderRadius:size/2}}/>:<Icon name="person-circle-outline" size={size} color={COLORS.red}/>}<View style={{position:'absolute',right:0,bottom:0,backgroundColor:COLORS.red,borderRadius:14,padding:5}}><Ionicons name="camera" color="white" size={15}/></View></Pressable>;
+ const avatarView=(size)=><Pressable accessibilityRole="button" accessibilityLabel="Change profile photo" disabled={busy} onPress={chooseAvatar} style={{width:size,height:size,alignItems:'center',justifyContent:'center'}}>{avatar?<Image source={{uri:avatar}} style={{width:size,height:size,borderRadius:size/2}}/>:<Icon name="person-circle-outline" size={size} color={COLORS.red}/>}<View style={{position:'absolute',right:0,bottom:0,backgroundColor:COLORS.red,borderRadius:14,padding:5}}><Icon name="camera" color="white" size={15}/></View></Pressable>;
  const fields=['Full name','Username','Phone number','Street address','Apartment / Unit','City','State','ZIP code','Country'];
  const menu=[['person-outline','Personal information','profile'],['location-outline','Shipping address','address'],['card-outline','Payment methods','payment'],['shield-checkmark-outline','Account security','security'],['headset-outline','Customer support','support'],['document-text-outline','Terms & Conditions','terms'],['lock-closed-outline','Privacy','privacy']];
  async function save(){B(true);N('');try{const {error}=await db.auth.updateUser({data:{store_profile:profile}});if(error)throw error;N('Information saved.');}catch(e){N(e.message);}finally{B(false);}}
@@ -736,7 +901,7 @@ function Store(){
  </>}
  </ScrollView></KeyboardAvoidingView>
  <View style={s.nav}>{[['home','home','Home'],['shop','grid','Shop'],['favorites','heart','Favorites'],['bag','bag-handle','Bag'],['account','person','Account']].map(([value,icon,label])=><Pressable key={value} accessibilityRole="tab" accessibilityState={{selected:tab===value||(tab==='checkout'&&value==='bag')}} onPress={()=>navigate(value)} style={s.navButton}><View style={[s.navIcon, (tab===value||(tab==='checkout'&&value==='bag'))&&s.navIconActive]}><Icon name={tab===value||(tab==='checkout'&&value==='bag')?icon:icon+'-outline'} size={23} color={tab===value||(tab==='checkout'&&value==='bag')?COLORS.red:COLORS.muted}/>{value==='bag'&&count>0&&<View style={s.navBadge}><Text style={s.countBadgeText}>{count>99?'99+':count}</Text></View>}</View><Text style={[s.navLabel,(tab===value||(tab==='checkout'&&value==='bag'))&&s.red]}>{label}</Text></Pressable>)}</View>
- {supportOpen?<CustomerSupport key={session?.user?.id||'guest'} session={session} close={()=>setSupportOpen(false)} signIn={()=>{setSupportOpen(false);navigate('account');}}/>:tab!=='checkout'&&<Pressable accessibilityRole="button" accessibilityLabel="Customer support chat" onPress={()=>setSupportOpen(true)} style={{position:'absolute',right:16,bottom:80,zIndex:50,backgroundColor:COLORS.red,borderRadius:30,width:56,height:56,alignItems:'center',justifyContent:'center'}}><Text style={{color:'white',fontSize:26}}>💬</Text></Pressable>}
+ {supportOpen?<CustomerSupport key={session?.user?.id||'guest'} session={session} close={()=>setSupportOpen(false)} signIn={()=>{setSupportOpen(false);navigate('account');}}/>:tab!=='checkout'&&<Pressable accessibilityRole="button" accessibilityLabel="Customer support chat" onPress={()=>setSupportOpen(true)} style={{position:'absolute',right:16,bottom:80,zIndex:50,backgroundColor:COLORS.red,borderRadius:30,width:56,height:56,alignItems:'center',justifyContent:'center'}}><Icon name="chatbubble-ellipses-outline" size={27} color="white"/></Pressable>}
  </SafeAreaView>;
 }
 export default function App(){return <SafeAreaProvider><Store/></SafeAreaProvider>;}
@@ -853,3 +1018,4 @@ const s=StyleSheet.create({
  navBadge:{position:'absolute',right:0,top:0,minWidth:16,height:16,borderRadius:8,backgroundColor:COLORS.red,alignItems:'center',justifyContent:'center',paddingHorizontal:3},
  navLabel:{color:COLORS.muted,fontSize:11,fontWeight:'700'}
 });
+
