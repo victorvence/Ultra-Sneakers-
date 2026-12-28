@@ -23,6 +23,10 @@
       "eas": {
         "projectId": "68c52247-5350-4a15-a629-b9139526c193"
       }
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "single"
     }
   }
 }
