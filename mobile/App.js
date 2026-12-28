@@ -124,6 +124,12 @@ function Icon({name,size=21,color=COLORS.text}){
  const filled=name==='heart';
  return React.createElement('svg',{width:size,height:size,viewBox:'0 0 24 24',fill:filled?color:'none',stroke:color,strokeWidth:1.85,strokeLinecap:'round',strokeLinejoin:'round','aria-hidden':true,focusable:false,style:{flexShrink:0}},React.createElement('path',{d:WEB_ICONS[base]||WEB_ICONS.grid}));
 }
+function GlassNavIcon({name,avatar}){
+ const colors={home:'#1689df',grid:'#c78a18',heart:'#e32b58',cart:'#168c91',person:'#5968c8'};
+ const glyphs={home:'🏠',grid:'🛍️',heart:'❤️',cart:'🛒',person:'👤'};
+ if(name==='person'&&avatar)return <Image source={{uri:avatar}} style={{width:32,height:32,borderRadius:16,borderWidth:1,borderColor:'white'}}/>;
+ return <View style={{width:36,height:36,alignItems:'center',justifyContent:'center',shadowColor:colors[name],shadowOffset:{width:0,height:2},shadowOpacity:.25,shadowRadius:3}}><Text style={{fontSize:27,lineHeight:34}}>{glyphs[name]}</Text></View>;
+}
 function Action({label,onPress,disabled=false,secondary=false,icon}){
  return <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress} style={[s.action,secondary&&s.actionSecondary,disabled&&s.disabled]}>{icon&&<Icon name={icon} size={19} color={secondary?COLORS.text:"white"}/>}<Text style={[s.actionLabel,secondary&&s.actionSecondaryLabel]}>{label}</Text></Pressable>;
 }
@@ -1089,7 +1095,7 @@ function Store(){
  {paymentNames.length>0&&<Text numberOfLines={1} style={s.bagPayMethods}>Payment options: {paymentNames.join(' · ')}</Text>}
  </View></View>}
  <Modal transparent visible={!!quantityRow&&!detail&&tab==='bag'} animationType="fade" onRequestClose={()=>setQuantityLine(null)}><View style={s.bagModalOverlay}><Pressable style={StyleSheet.absoluteFill} accessibilityLabel="Close quantity picker" onPress={()=>setQuantityLine(null)}/><View style={s.bagModal}><View style={s.sectionRow}><Text style={s.h2}>Select quantity</Text><Pressable accessibilityRole="button" accessibilityLabel="Close quantity picker" onPress={()=>setQuantityLine(null)} style={s.bagRemove}><Icon name="close" size={24}/></Pressable></View><Text style={s.muted}>{quantityRow?.p?.name||''}</Text><ScrollView style={{maxHeight:300}} contentContainerStyle={{gap:6,paddingVertical:4}}>{Array.from({length:quantityLimit},(_,i)=>i+1).map(n=><Pressable key={n} accessibilityRole="radio" accessibilityState={{checked:quantityRow?.quantity===n}} onPress={()=>setBagQuantity(quantityRow,n)} style={[s.bagQuantityOption,quantityRow?.quantity===n&&s.bagFilterActive]}><Text style={s.label}>{n}</Text>{quantityRow?.quantity===n&&<Icon name="checkmark-circle" color={COLORS.red}/>}</Pressable>)}</ScrollView></View></View></Modal>
- <View style={s.nav}>{[['home','home','Home'],['shop','grid','Shop'],['favorites','heart','Favorites'],['bag','cart','Cart'],['account','person','Account']].map(([value,icon,label])=><Pressable key={value} accessibilityRole="tab" accessibilityState={{selected:tab===value||(tab==='checkout'&&value==='bag')}} onPress={()=>navigate(value)} style={s.navButton}><View style={[s.navIcon, (tab===value||(tab==='checkout'&&value==='bag'))&&s.navIconActive]}><Icon name={tab===value||(tab==='checkout'&&value==='bag')?icon:icon+'-outline'} size={23} color={tab===value||(tab==='checkout'&&value==='bag')?COLORS.red:COLORS.muted}/>{value==='bag'&&count>0&&<View style={s.navBadge}><Text style={s.countBadgeText}>{count>99?'99+':count}</Text></View>}</View><Text style={[s.navLabel,(tab===value||(tab==='checkout'&&value==='bag'))&&s.red]}>{label}</Text></Pressable>)}</View>
+ <View style={s.nav}>{[['home','home','Home'],['shop','grid','Shop'],['favorites','heart','Favorites'],['bag','cart','Cart'],['account','person','Account']].map(([value,icon,label])=><Pressable key={value} accessibilityRole="tab" accessibilityState={{selected:tab===value||(tab==='checkout'&&value==='bag')}} onPress={()=>navigate(value)} style={({pressed})=>[s.navButton,(tab===value||(tab==='checkout'&&value==='bag'))&&s.navButtonActive,pressed&&{transform:[{scale:.94}]}]}><View style={[s.navIcon, (tab===value||(tab==='checkout'&&value==='bag'))&&s.navIconActive]}><GlassNavIcon name={icon} avatar={session?.user?.user_metadata?.store_avatar}/>{value==='bag'&&count>0&&<View style={s.navBadge}><Text style={s.countBadgeText}>{count>99?'99+':count}</Text></View>}</View><Text style={[s.navLabel,(tab===value||(tab==='checkout'&&value==='bag'))&&s.red]}>{label}</Text></Pressable>)}</View>
  {supportOpen?<CustomerSupport key={session?.user?.id||'guest'} session={session} close={()=>setSupportOpen(false)} signIn={()=>{setSupportOpen(false);navigate('account');}}/>:tab!=='checkout'&&tab!=='bag'&&<Pressable accessibilityRole="button" accessibilityLabel="Customer support chat" onPress={()=>setSupportOpen(true)} style={{position:'absolute',right:16,bottom:80,zIndex:50,backgroundColor:COLORS.red,borderRadius:30,width:56,height:56,alignItems:'center',justifyContent:'center'}}><Icon name="chatbubble-ellipses-outline" size={27} color="white"/></Pressable>}
  </SafeAreaView>;
 }
@@ -1240,10 +1246,11 @@ const s=StyleSheet.create({
  summary:{borderColor:COLORS.line,borderWidth:1,borderRadius:16,backgroundColor:COLORS.card,padding:16,gap:10},
  input:{backgroundColor:COLORS.bg,color:COLORS.text,borderColor:COLORS.line,borderWidth:1,borderRadius:10,padding:13,fontSize:16},
  accountSwitch:{color:COLORS.red,fontSize:14,fontWeight:'700',paddingVertical:8,textAlign:'center'},
- nav:{flexDirection:'row',backgroundColor:COLORS.card,borderTopWidth:1,borderColor:COLORS.line,paddingTop:6,paddingBottom:6},
- navButton:{flex:1,alignItems:'center',gap:3,paddingVertical:3},
- navIcon:{width:47,height:31,borderRadius:12,alignItems:'center',justifyContent:'center',position:'relative'},
- navIconActive:{backgroundColor:'#ffe8ed'},
+ nav:{flexDirection:'row',backgroundColor:'rgba(255,255,255,0.76)',borderWidth:1,borderColor:'rgba(255,255,255,0.95)',borderRadius:30,marginHorizontal:10,marginTop:5,marginBottom:8,padding:5,shadowColor:'#29334e',shadowOffset:{width:0,height:5},shadowOpacity:.18,shadowRadius:15,elevation:8,...(Platform.OS==='web'?{backdropFilter:'blur(24px) saturate(180%)',WebkitBackdropFilter:'blur(24px) saturate(180%)',boxShadow:'0 5px 24px #26334e26, inset 0 1px 1px #ffffff'}:{})},
+ navButton:{flex:1,alignItems:'center',gap:2,paddingVertical:5,borderRadius:23,minWidth:0},
+ navButtonActive:{backgroundColor:'rgba(255,224,232,0.65)'},
+ navIcon:{width:47,height:36,borderRadius:18,alignItems:'center',justifyContent:'center',position:'relative'},
+ navIconActive:{backgroundColor:'transparent'},
  navBadge:{position:'absolute',right:0,top:0,minWidth:16,height:16,borderRadius:8,backgroundColor:COLORS.red,alignItems:'center',justifyContent:'center',paddingHorizontal:3},
  navLabel:{color:COLORS.muted,fontSize:11,fontWeight:'700'}
 });
