@@ -83,7 +83,7 @@ const WEB_ICONS={
  home:'M3 10.5L12 3l9 7.5V21h-6v-7H9v7H3z',
  grid:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
  heart:'M20.8 4.8c-2.3-2.4-6.2-1.7-8.8 1.4C9.4 3.1 5.5 2.4 3.2 4.8c-2.5 2.6-2 6.3.6 8.9L12 21l8.2-7.3c2.6-2.6 3.1-6.3.6-8.9z',
- 'bag-handle':'M5 7h14l2 14H3z M9 9V6a3 3 0 0 1 6 0v3',
+ cart:'M2 3h3l3.3 12h11.1L22 6H6 M10 20a1.3 1.3 0 1 0 0 .01z M19 20a1.3 1.3 0 1 0 0 .01z',
  person:'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M4 21v-2a8 8 0 0 1 16 0v2',
  'person-circle':'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z M12 12a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M5 19a7 7 0 0 1 14 0',
  search:'M10.5 18a7.5 7.5 0 1 0 0-15 7.5 7.5 0 0 0 0 15z M16 16l5 5',
@@ -91,8 +91,6 @@ const WEB_ICONS={
  'chevron-back':'M15 5l-7 7 7 7',
  'chevron-forward':'M9 5l7 7-7 7',
  'arrow-forward':'M3 12h17m-7-7 7 7-7 7',
- 'bag-add':'M5 7h14l2 14H3z M9 9V6a3 3 0 0 1 6 0v3 M12 12v6m-3-3h6',
- 'bag-check':'M5 7h14l2 14H3z M9 9V6a3 3 0 0 1 6 0v3 M8 15l3 3 5-6',
  image:'M3 3h18v18H3z M6 15l4-4 4 4 2-2 5 5 M15 7h.01',
  'cloud-offline':'M3 3l18 18 M7 7a6 6 0 0 1 11 3 4 4 0 0 1 2 7 M4 10a4 4 0 0 0 1 8h10',
  'checkmark-circle':'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z M7 12l3 3 7-7',
@@ -325,7 +323,7 @@ function CheckoutScreen({session,cart,config,configBusy,configError,refreshConfi
  }
  function detailsPayload(quoteKey,allowPrevious=false){
   if(!uid||!session?.user?.email)throw new Error('Sign in with your verified email to continue.');
-  if(items.length<1||items.length>50||items.reduce((sum,l)=>sum+l.quantity,0)>100||items.some(l=>!Number.isSafeInteger(l.quantity)||l.quantity<1||l.quantity>99))throw new Error('Adjust your bag to 1–50 item lines and at most 100 units.');
+  if(items.length<1||items.length>50||items.reduce((sum,l)=>sum+l.quantity,0)>100||items.some(l=>!Number.isSafeInteger(l.quantity)||l.quantity<1||l.quantity>99))throw new Error('Adjust your cart to 1–50 item lines and at most 100 units.');
   const f=Object.fromEntries(Object.entries(form).map(([k,v])=>[k,v.trim()]));
   if(!f.name||f.phone.length<5)throw new Error('Enter your full name and phone number.');
   if(!f.line1||!f.city||!f.country)throw new Error('Complete your shipping address.');
@@ -376,7 +374,7 @@ function CheckoutScreen({session,cart,config,configBusy,configError,refreshConfi
    attempt=normalizeAttempt(await AsyncStorage.getItem(retryKey));
    hadPrevious=!!attempt;
    if(attempt){
-    if(attempt.fingerprint!==fingerprint||attempt.quoteKey!==payload.p_expected_quote_key||attempt.method!==payload.p_payment_method)throw new Error('Previous details do not match. Re-enter the same delivery details, coupon, payment method and bag; or check My Orders before discarding the retry ID.');
+    if(attempt.fingerprint!==fingerprint||attempt.quoteKey!==payload.p_expected_quote_key||attempt.method!==payload.p_payment_method)throw new Error('Previous details do not match. Re-enter the same delivery details, coupon, payment method and cart; or check My Orders before discarding the retry ID.');
    }else{
     if(retry)throw new Error('No previous request is saved. Check My Orders.');
     if(!config?.checkout_enabled||config.maintenance_mode)throw new Error('Checkout is not open yet.');
@@ -413,7 +411,7 @@ function CheckoutScreen({session,cart,config,configBusy,configError,refreshConfi
    if(bagSaved){
     await AsyncStorage.removeItem(retryKey);
     if(alive.current)setPending(null);
-   }else if(alive.current)setMessage('Your order was placed. If the bag reappears after restarting, check My Orders before purchasing again.');
+   }else if(alive.current)setMessage('Your order was placed. If the cart reappears after restarting, check My Orders before purchasing again.');
   }catch(e){
    if(alive.current){
     if(attempt)setPending(attempt);
@@ -455,17 +453,17 @@ function CheckoutScreen({session,cart,config,configBusy,configError,refreshConfi
   </View>{!!message&&<Text style={s.notice}>{message}</Text>}
  </View>;
  return <View style={s.checkoutStack}>
-  <Pressable onPress={goBack} disabled={submitBusy} style={s.back}><Icon name="chevron-back" size={20}/><Text style={s.muted}>Back to shopping bag</Text></Pressable>
+  <Pressable onPress={goBack} disabled={submitBusy} style={s.back}><Icon name="chevron-back" size={20}/><Text style={s.muted}>Back to shopping cart</Text></Pressable>
   <Text style={s.h1}>Checkout</Text>
   <View style={s.checkoutProgress}><View style={s.progressDot}/><Text style={s.label}>Delivery & payment</Text><View style={s.progressLine}/><Text style={[s.small,quote&&{color:COLORS.green}]}>Review</Text></View>
-  <View style={s.summary}><View style={s.sectionRow}><Text style={s.h2}>Your account</Text><Icon name="shield-checkmark-outline" color={COLORS.green}/></View><Text style={s.muted}>{session?.user?.email}</Text><Text style={s.small}>{cart.reduce((n,l)=>n+l.quantity,0)} item(s) in your bag</Text></View>
+  <View style={s.summary}><View style={s.sectionRow}><Text style={s.h2}>Your account</Text><Icon name="shield-checkmark-outline" color={COLORS.green}/></View><Text style={s.muted}>{session?.user?.email}</Text><Text style={s.small}>{cart.reduce((n,l)=>n+l.quantity,0)} item(s) in your cart</Text></View>
   {configBusy&&!config&&<View style={s.checkoutLoading}><ActivityIndicator color={COLORS.red}/><Text style={s.muted}>Loading store settings…</Text></View>}
   {!!configError&&<View style={s.summary}><Text style={s.notice}>{configError}</Text><Action secondary label="Reload checkout settings" disabled={configBusy||formDisabled} onPress={refreshConfig}/></View>}
   {!!config&&config.maintenance_mode&&<Text style={s.notice}>{config.maintenance_message||'The store is under maintenance.'}</Text>}
   {!!config&&!config.checkout_enabled&&!config.maintenance_mode&&<View style={s.checkoutNotice}><Icon name="lock-closed-outline" size={22} color={COLORS.amber}/><View style={{flex:1}}><Text style={s.label}>Checkout is not open yet</Text><Text style={s.small}>You can review your order and coupon. Placing a real order is disabled by the store.</Text><Pressable disabled={configBusy||formDisabled} onPress={refreshConfig}><Text style={s.retryLink}>Refresh availability</Text></Pressable></View></View>}
   {!retryReady&&!retryError&&<ActivityIndicator color={COLORS.red}/>}
   {!!retryError&&<View style={s.summary}><Text style={s.notice}>{retryError}</Text><Action secondary label="Retry loading previous request" onPress={readRetry}/><Action secondary label="Check My Orders" onPress={goOrders}/><Action secondary label="Discard saved retry ID" onPress={discardRetry}/></View>}
-  {!!pending&&<View style={s.summary}><Text style={s.h2}>Previous checkout request</Text><Text style={s.notice}>The outcome of an earlier checkout may be unknown. Check My Orders. To retry safely, use the exact same bag, delivery details, coupon and payment method.</Text><Action secondary label="Check My Orders" disabled={formDisabled} onPress={goOrders}/><Action secondary label="Discard saved retry ID" disabled={formDisabled} onPress={discardRetry}/></View>}
+  {!!pending&&<View style={s.summary}><Text style={s.h2}>Previous checkout request</Text><Text style={s.notice}>The outcome of an earlier checkout may be unknown. Check My Orders. To retry safely, use the exact same cart, delivery details, coupon and payment method.</Text><Action secondary label="Check My Orders" disabled={formDisabled} onPress={goOrders}/><Action secondary label="Discard saved retry ID" disabled={formDisabled} onPress={discardRetry}/></View>}
   <View style={s.summary}>
    <View style={s.sectionRow}><Text style={s.h2}>Delivery information</Text><Icon name="location-outline" color={COLORS.muted}/></View>
    <CheckoutField label="Full name" value={form.name} onChange={v=>edit('name',v)} placeholder="First and last name" autoComplete="name" disabled={formDisabled}/>
@@ -508,7 +506,7 @@ function CheckoutScreen({session,cart,config,configBusy,configError,refreshConfi
    <Text style={s.label}>Payment: {selectedMethod?.name||method}</Text>
    {!!deliveryDate(quote.estimated_delivery_at)&&<Text style={s.muted}>Estimated delivery: {deliveryDate(quote.estimated_delivery_at)} ({quote.delivery_days} days)</Text>}
    <Text style={s.small}>Prices and availability are verified again when you place the order. Stock is confirmed by the store after submission.</Text>
-   <Action label={submitBusy?'Submitting order…':config?.checkout_enabled?'Place order · '+checkoutMoney(quote.total_cents,quote.currency):'Checkout not open yet'} icon={config?.checkout_enabled?'bag-check-outline':'lock-closed-outline'} disabled={formDisabled||configBusy||!config?.checkout_enabled||config.maintenance_mode||!selectedMethod||!!pending||!retryReady} onPress={()=>submit(false)}/>
+   <Action label={submitBusy?'Submitting order…':config?.checkout_enabled?'Place order · '+checkoutMoney(quote.total_cents,quote.currency):'Checkout not open yet'} icon={config?.checkout_enabled?'cart-outline':'lock-closed-outline'} disabled={formDisabled||configBusy||!config?.checkout_enabled||config.maintenance_mode||!selectedMethod||!!pending||!retryReady} onPress={()=>submit(false)}/>
   </View>}
  </View>;
 }
@@ -956,7 +954,7 @@ function Store(){
   const key=cartKey(chosen.id,fulfillment),existing=cart.find(l=>l.id===key)?.quantity||0;
   if(quantity>available(chosen,fulfillment,existing))return setDetailMsg('This quantity is not available. Select a smaller quantity.');
   setCart(rows=>{const old=rows.find(l=>l.id===key);return old?rows.map(l=>l.id===key?{...l,quantity:l.quantity+quantity,selected:true}:l):[...rows,{id:key,productId:detail.id,variantId:chosen.id,kind:fulfillment,quantity,selected:true}];});
-  setDetailMsg('Added to your bag.');
+  setDetailMsg('Added to your cart.');
  }
  function toggleBagLine(id){setCart(old=>old.map(l=>l.id===id?{...l,selected:l.selected===false}:l));}
  function toggleAllBag(){setCart(old=>{const select=old.some(l=>l.selected===false);return old.map(l=>({...l,selected:select}));});}
@@ -1034,9 +1032,9 @@ function Store(){
  }
  function productGrid(rows){return <View style={s.grid}>{rows.map(p=><ProductCard key={p.id} p={p}/>)}</View>;}
  function counter(value,onMinus,onPlus,canPlus,canMinus=true){return <View style={s.counter}><Pressable accessibilityRole="button" accessibilityLabel="Decrease quantity" onPress={onMinus} disabled={!canMinus} style={[s.counterButton,!canMinus&&s.disabled]}><Icon name="remove" size={19}/></Pressable><Text style={s.counterText}>{value}</Text><Pressable accessibilityRole="button" accessibilityLabel="Increase quantity" onPress={onPlus} disabled={!canPlus} style={[s.counterButton,!canPlus&&s.disabled]}><Icon name="add" size={19}/></Pressable></View>;}
- const heading=detail?'Product details':({home:'Discover',shop:'Shop sneakers',favorites:'Favorites',bag:'Shopping bag',checkout:'Checkout',account:'My account'}[tab]);
+ const heading=detail?'Product details':({home:'Discover',shop:'Shop sneakers',favorites:'Favorites',bag:'Shopping cart',checkout:'Checkout',account:'My account'}[tab]);
  return <SafeAreaView style={s.safe} edges={['top','bottom']}><StatusBar style="dark"/>
- <View style={s.header}><Pressable accessibilityRole="button" accessibilityLabel="Ultra Sneakers home" style={s.brandLockup} onPress={()=>navigate('home')}><View style={s.brandMark}><Text style={s.brandMarkLetter}>U</Text></View><View><Text style={s.wordmark}>ULTRA <Text style={s.red}>SNEAKERS</Text></Text><Text style={s.logoSub}>SNEAKER MARKETPLACE</Text></View></Pressable><Pressable accessibilityRole="button" accessibilityLabel={'Shopping bag, '+count+' items'} style={s.headerBag} onPress={()=>navigate('bag')}><Icon name="bag-handle-outline" size={25}/>{count>0&&<View style={s.countBadge}><Text style={s.countBadgeText}>{count>99?'99+':count}</Text></View>}</Pressable></View>
+ <View style={s.header}><Pressable accessibilityRole="button" accessibilityLabel="Ultra Sneakers home" style={s.brandLockup} onPress={()=>navigate('home')}><View style={s.brandMark}><Text style={s.brandMarkLetter}>U</Text></View><View><Text style={s.wordmark}>ULTRA <Text style={s.red}>SNEAKERS</Text></Text><Text style={s.logoSub}>SNEAKER MARKETPLACE</Text></View></Pressable><Pressable accessibilityRole="button" accessibilityLabel={'Shopping cart, '+count+' items'} style={s.headerBag} onPress={()=>navigate('bag')}><Icon name="cart-outline" size={25}/>{count>0&&<View style={s.countBadge}><Text style={s.countBadgeText}>{count>99?'99+':count}</Text></View>}</Pressable></View>
  <KeyboardAvoidingView style={{flex:1}} behavior={Platform.OS==='ios'?'padding':undefined}>
  <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" refreshControl={Platform.OS==='web'?undefined:<RefreshControl refreshing={tab==='checkout'?configBusy:busy} onRefresh={tab==='checkout'?loadCheckoutConfig:loadCatalog} tintColor={COLORS.red}/>} contentContainerStyle={s.page}>
  {detail?<><Pressable onPress={()=>{setSelectedProduct(null);scroll.current?.scrollTo({y:0,animated:false});}} style={s.back}><Icon name="chevron-back" size={20}/><Text style={s.muted}>Back to {tab==='favorites'?'favorites':'collection'}</Text></Pressable>
@@ -1048,9 +1046,9 @@ function Store(){
  <Text style={s.label}>Size</Text><View style={s.chips}>{sizeOptions.map(v=><Chip key={v.id} label={v.size_label||'One size'} active={variantId===v.id} disabled={!(v.stock>0||v.allow_preorder)} onPress={()=>chooseVariant(v)}/>)}</View>
  {!sizeOptions.length&&<Text style={s.muted}>No variants available for this selection.</Text>}
  {chosen&&<><Text style={s.label}>Availability</Text><View style={s.chips}>{chosen.stock>0&&<Chip label="In stock" active={fulfillment==='stock'} onPress={()=>{setFulfillment('stock');setQuantity(1);setDetailMsg('');}}/>}{chosen.allow_preorder&&<Chip label="Pre-order" active={fulfillment==='preorder'} onPress={()=>{setFulfillment('preorder');setQuantity(1);setDetailMsg('');}}/>}</View>{fulfillment==='preorder'&&<Text style={s.muted}>Estimated pre-order lead time: {chosen.preorder_delivery_days||'—'} days.</Text>}<Text style={s.label}>Quantity</Text>{counter(quantity,()=>{setQuantity(n=>Math.max(1,n-1));setDetailMsg('');},()=>{setQuantity(n=>n+1);setDetailMsg('');},quantity<available(chosen,fulfillment,cart.find(l=>l.id===cartKey(chosen.id,fulfillment))?.quantity||0),quantity>1)}</>}
- <Action label={'Add to bag · '+CASH(detail.price_cents*quantity)} icon="bag-add-outline" disabled={!chosen||!catalogReady||!hydrated||quantity>available(chosen,fulfillment,cart.find(l=>l.id===cartKey(chosen?.id,fulfillment))?.quantity||0)} onPress={addToCart}/>
+ <Action label={'Add to cart · '+CASH(detail.price_cents*quantity)} icon="cart-outline" disabled={!chosen||!catalogReady||!hydrated||quantity>available(chosen,fulfillment,cart.find(l=>l.id===cartKey(chosen?.id,fulfillment))?.quantity||0)} onPress={addToCart}/>
  {!!detailMsg&&<Text style={[s.notice,detailMsg.startsWith('Added')&&{color:COLORS.green}]}>{detailMsg}</Text>}
- {detailMsg.startsWith('Added')&&<Action secondary label="View shopping bag" onPress={()=>navigate('bag')}/>}
+ {detailMsg.startsWith('Added')&&<Action secondary label="View shopping cart" onPress={()=>navigate('bag')}/>}
  </>:<>
  {(tab==='home'||tab==='shop')&&<>
  <View style={s.search}><Icon name="search-outline" size={22} color={COLORS.muted}/><TextInput accessibilityLabel="Search sneakers" style={s.searchInput} placeholder="Search sneakers, brands..." placeholderTextColor={COLORS.muted} value={search} onChangeText={setSearch} autoCorrect={false}/>{!!search&&<Pressable onPress={()=>setSearch('')} accessibilityRole="button" accessibilityLabel="Clear search"><Icon name="close-circle" color={COLORS.muted}/></Pressable>}</View>
@@ -1063,14 +1061,14 @@ function Store(){
  {!!error&&catalogReady&&<Text style={s.notice}>Refresh failed. Showing last loaded catalog.</Text>}
  </>}
  {tab==='favorites'&&<><Text style={s.h1}>{heading}</Text>{products.filter(p=>favorites.includes(p.id)).length?productGrid(products.filter(p=>favorites.includes(p.id))):<Empty icon="heart-outline" title="Save your favorites" description="Tap the heart on any sneaker to add it here." button="Explore collection" onPress={()=>navigate('shop')}/>}</>}
- {tab==='bag'&&<><View style={s.bagTitleRow}><View style={{flex:1}}><Text style={s.h1}>Shopping bag <Text style={s.red}>({count})</Text></Text><Text style={s.muted}>{selectedCount} of {count} items selected</Text></View><Pressable accessibilityRole="button" onPress={()=>navigate('shop')} style={s.bagShopLink}><Icon name="grid-outline" size={17} color={COLORS.red}/><Text style={s.bagShopText}>Shop</Text></Pressable></View>
- {!hydrated?<ActivityIndicator color={COLORS.red}/>:!cart.length?<Empty icon="bag-handle-outline" title="Your bag is empty" description="Choose a sneaker and size to get started." button="Shop sneakers" onPress={()=>navigate('shop')}/>:<>
+ {tab==='bag'&&<><View style={s.bagTitleRow}><View style={{flex:1}}><Text style={s.h1}>Shopping cart <Text style={s.red}>({count})</Text></Text><Text style={s.muted}>{selectedCount} of {count} items selected</Text></View><Pressable accessibilityRole="button" onPress={()=>navigate('shop')} style={s.bagShopLink}><Icon name="grid-outline" size={17} color={COLORS.red}/><Text style={s.bagShopText}>Shop</Text></Pressable></View>
+ {!hydrated?<ActivityIndicator color={COLORS.red}/>:!cart.length?<Empty icon="cart-outline" title="Your cart is empty" description="Choose a sneaker and size to get started." button="Shop sneakers" onPress={()=>navigate('shop')}/>:<>
  <View style={s.bagToolbar}><View style={s.bagSelectAll}>{bagCheck(allSelected,toggleAllBag,'Select all items',selectedCount>0&&!allSelected)}<Text style={s.label}>Select all</Text></View><Text style={s.small}>{selectedCount} selected</Text></View>
  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.bagFilters}>{bagFilters.map(([key,label,n])=><Pressable key={key} onPress={()=>setBagFilter(key)} accessibilityRole="button" accessibilityState={{selected:bagFilter===key}} style={[s.bagFilter,bagFilter===key&&s.bagFilterActive]}><Text style={[s.bagFilterText,bagFilter===key&&s.bagFilterTextActive]}>{label} ({n})</Text></Pressable>)}</ScrollView>
- {!!freeRows.length&&<View style={s.bagShippingNotice}><Icon name="car-outline" color={COLORS.green} size={21}/><Text style={s.bagFreeText}>Shipping included on {units(freeRows)} {units(freeRows)===1?'item':'items'} in your bag</Text></View>}
+ {!!freeRows.length&&<View style={s.bagShippingNotice}><Icon name="car-outline" color={COLORS.green} size={21}/><Text style={s.bagFreeText}>Shipping included on {units(freeRows)} {units(freeRows)===1?'item':'items'} in your cart</Text></View>}
  {(!catalogReady||busy)&&<Text style={s.notice}>Refreshing product information…</Text>}
  {visibleSelected.length>0&&<><Text style={s.bagGroupTitle}>Ready for checkout · {units(visibleSelected)}</Text>{visibleSelected.map(renderBagLine)}</>}
- {visibleOther.length>0&&<><Text style={s.bagGroupTitle}>Saved in your bag · {units(visibleOther)}</Text>{visibleOther.map(renderBagLine)}</>}
+ {visibleOther.length>0&&<><Text style={s.bagGroupTitle}>Saved in your cart · {units(visibleOther)}</Text>{visibleOther.map(renderBagLine)}</>}
  {!visibleBagRows.length&&<Empty icon="filter-outline" title="No items in this filter" description="Choose another filter to see your items." button="Show all items" onPress={()=>setBagFilter('all')}/>}
  {selectedRows.some(l=>!validRow(l))&&catalogReady&&<Text style={s.notice}>Review the availability of selected items before checkout.</Text>}
  {(selectedCount>100||selectedRows.length>50)&&<Text style={s.notice}>Select a maximum of 100 units across 50 item lines per order.</Text>}
@@ -1089,7 +1087,7 @@ function Store(){
  {paymentNames.length>0&&<Text numberOfLines={1} style={s.bagPayMethods}>Payment options: {paymentNames.join(' · ')}</Text>}
  </View></View>}
  <Modal transparent visible={!!quantityRow&&!detail&&tab==='bag'} animationType="fade" onRequestClose={()=>setQuantityLine(null)}><View style={s.bagModalOverlay}><Pressable style={StyleSheet.absoluteFill} accessibilityLabel="Close quantity picker" onPress={()=>setQuantityLine(null)}/><View style={s.bagModal}><View style={s.sectionRow}><Text style={s.h2}>Select quantity</Text><Pressable accessibilityRole="button" accessibilityLabel="Close quantity picker" onPress={()=>setQuantityLine(null)} style={s.bagRemove}><Icon name="close" size={24}/></Pressable></View><Text style={s.muted}>{quantityRow?.p?.name||''}</Text><ScrollView style={{maxHeight:300}} contentContainerStyle={{gap:6,paddingVertical:4}}>{Array.from({length:quantityLimit},(_,i)=>i+1).map(n=><Pressable key={n} accessibilityRole="radio" accessibilityState={{checked:quantityRow?.quantity===n}} onPress={()=>setBagQuantity(quantityRow,n)} style={[s.bagQuantityOption,quantityRow?.quantity===n&&s.bagFilterActive]}><Text style={s.label}>{n}</Text>{quantityRow?.quantity===n&&<Icon name="checkmark-circle" color={COLORS.red}/>}</Pressable>)}</ScrollView></View></View></Modal>
- <View style={s.nav}>{[['home','home','Home'],['shop','grid','Shop'],['favorites','heart','Favorites'],['bag','bag-handle','Bag'],['account','person','Account']].map(([value,icon,label])=><Pressable key={value} accessibilityRole="tab" accessibilityState={{selected:tab===value||(tab==='checkout'&&value==='bag')}} onPress={()=>navigate(value)} style={s.navButton}><View style={[s.navIcon, (tab===value||(tab==='checkout'&&value==='bag'))&&s.navIconActive]}><Icon name={tab===value||(tab==='checkout'&&value==='bag')?icon:icon+'-outline'} size={23} color={tab===value||(tab==='checkout'&&value==='bag')?COLORS.red:COLORS.muted}/>{value==='bag'&&count>0&&<View style={s.navBadge}><Text style={s.countBadgeText}>{count>99?'99+':count}</Text></View>}</View><Text style={[s.navLabel,(tab===value||(tab==='checkout'&&value==='bag'))&&s.red]}>{label}</Text></Pressable>)}</View>
+ <View style={s.nav}>{[['home','home','Home'],['shop','grid','Shop'],['favorites','heart','Favorites'],['bag','cart','Cart'],['account','person','Account']].map(([value,icon,label])=><Pressable key={value} accessibilityRole="tab" accessibilityState={{selected:tab===value||(tab==='checkout'&&value==='bag')}} onPress={()=>navigate(value)} style={s.navButton}><View style={[s.navIcon, (tab===value||(tab==='checkout'&&value==='bag'))&&s.navIconActive]}><Icon name={tab===value||(tab==='checkout'&&value==='bag')?icon:icon+'-outline'} size={23} color={tab===value||(tab==='checkout'&&value==='bag')?COLORS.red:COLORS.muted}/>{value==='bag'&&count>0&&<View style={s.navBadge}><Text style={s.countBadgeText}>{count>99?'99+':count}</Text></View>}</View><Text style={[s.navLabel,(tab===value||(tab==='checkout'&&value==='bag'))&&s.red]}>{label}</Text></Pressable>)}</View>
  {supportOpen?<CustomerSupport key={session?.user?.id||'guest'} session={session} close={()=>setSupportOpen(false)} signIn={()=>{setSupportOpen(false);navigate('account');}}/>:tab!=='checkout'&&tab!=='bag'&&<Pressable accessibilityRole="button" accessibilityLabel="Customer support chat" onPress={()=>setSupportOpen(true)} style={{position:'absolute',right:16,bottom:80,zIndex:50,backgroundColor:COLORS.red,borderRadius:30,width:56,height:56,alignItems:'center',justifyContent:'center'}}><Icon name="chatbubble-ellipses-outline" size={27} color="white"/></Pressable>}
  </SafeAreaView>;
 }
