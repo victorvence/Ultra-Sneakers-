@@ -17,7 +17,10 @@ const URL=process.env.EXPO_PUBLIC_SUPABASE_URL;
 const KEY=process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY||process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
 const configured=!!URL&&!!KEY;
 const db=configured?createClient(URL,KEY,{auth:{storage:AsyncStorage,persistSession:true,autoRefreshToken:true,detectSessionInUrl:Platform.OS==='web'}}):null;
-const COLORS={bg:'#f7f7f9',card:'#ffffff',line:'#e5e5ea',text:'#171922',muted:'#666b77',red:'#bc2445',green:'#13774a',amber:'#96530b',tint:'#fff0f2'};
+const COLORS={bg:'#101e32',card:'rgba(184,213,250,.10)',line:'rgba(211,233,255,.23)',text:'#f5f7fc',muted:'#bac9dd',red:'#ff9db4',action:'#c91f4c',green:'#8de3b3',amber:'#ffd097',tint:'rgba(236,91,137,.17)',field:'#14243b',solid:'#22354f',media:'#edf1f7'};
+const CRYSTAL_BACKGROUND='radial-gradient(ellipse at 12% 8%, #29496d 0%, transparent 49%), radial-gradient(ellipse at 95% 48%, #472741 0%, transparent 50%), linear-gradient(145deg,#101e32,#0c1423 56%,#1a162b)';
+const crystalWeb=Platform.OS==='web'?{backdropFilter:'blur(16px) saturate(145%)',WebkitBackdropFilter:'blur(16px) saturate(145%)',boxShadow:'0 8px 28px rgba(0,5,19,.20), inset 0 1px 0 rgba(255,255,255,.13)'}:{};
+const crystalSurface={backgroundColor:COLORS.card,borderColor:COLORS.line,borderWidth:1,...crystalWeb};
 const CASH=n=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(Number(n||0)/100);
 const STORAGE='ultra-mobile-cart-v1';
 const FAVS='ultra-mobile-favorites-v1';
@@ -217,7 +220,7 @@ async function persistDefaultAddress(a,extra={}){
  return {next,merged};
 }
 function AddressCard({address,compact=false}){
- return <View style={{borderWidth:1,borderColor:'#e3e4e9',borderRadius:14,padding:compact?11:15,backgroundColor:'#fafafd',gap:5}}>
+ return <View style={{borderWidth:1,borderColor:COLORS.line,borderRadius:14,padding:compact?11:15,backgroundColor:COLORS.card,gap:5}}>
   <View style={{flexDirection:'row',gap:9,alignItems:'center'}}><Icon name="location-outline" size={20} color={COLORS.red}/><Text style={{fontSize:16,fontWeight:'800',color:COLORS.text,flex:1}}>{address.line1}</Text></View>
   {!!address.line2&&<Text style={s.muted}>{address.line2}</Text>}<Text style={s.muted}>{[address.city,address.state,address.postal_code].filter(Boolean).join(', ')}</Text><Text style={s.small}>{address.country}</Text>
  </View>;
@@ -240,12 +243,12 @@ function AddressEditor({address,onChange,onSelect,disabled,token}){
  },[query,auto,selected,disabled,address.country,token]);
  function choose(a){onSelect(addressOnly({...a,line2:address.line2||''}));SEL(true);M([]);Q(a.label||a.line1);N('Review the suggested address, including any apartment or unit, before confirming.');}
  return <View style={{gap:11}}><CheckoutField label="Country" value={address.country} onChange={v=>onChange('country',v)} disabled={disabled}/>
- {usAddress(address)&&<View style={{gap:8,padding:13,borderRadius:15,borderWidth:1,borderColor:'#e4e6ec',backgroundColor:'#f8f9fc'}}>
+ {usAddress(address)&&<View style={{gap:8,padding:13,borderRadius:15,borderWidth:1,borderColor:COLORS.line,backgroundColor:COLORS.field}}>
   <View style={{flexDirection:'row',gap:8,alignItems:'center'}}><Icon name="search-outline" color={COLORS.red}/><Text style={[s.label,{flex:1}]}>Search US addresses</Text></View>
   <Text style={s.small}>Enter a house number, street and city or ZIP. Search uses an external address service. Apartment details can be added below.</Text>
   <CheckoutField label="Find an address" placeholder="123 Main St, City, ST or ZIP" value={query} onChange={v=>{SEL(false);Q(v);}} disabled={disabled||!auto} maxLength={200} autoComplete="off"/>
   {busy&&<ActivityIndicator color={COLORS.red}/>}
-  {matches.map((a,i)=><Pressable key={a.label||i} accessibilityRole="button" onPress={()=>choose(a)} style={{padding:12,backgroundColor:'#fff',borderRadius:10,borderWidth:1,borderColor:COLORS.line,flexDirection:'row',alignItems:'center',gap:9}}><Icon name="location-outline" size={19} color={COLORS.red}/><View style={{flex:1}}><Text style={{fontWeight:'700',color:COLORS.text}}>{a.line1}</Text><Text style={s.small}>{[a.city,a.state,a.postal_code].filter(Boolean).join(', ')}</Text></View><Icon name="chevron-forward" size={16}/></Pressable>)}
+  {matches.map((a,i)=><Pressable key={a.label||i} accessibilityRole="button" onPress={()=>choose(a)} style={{padding:12,backgroundColor:COLORS.solid,borderRadius:10,borderWidth:1,borderColor:COLORS.line,flexDirection:'row',alignItems:'center',gap:9}}><Icon name="location-outline" size={19} color={COLORS.red}/><View style={{flex:1}}><Text style={{fontWeight:'700',color:COLORS.text}}>{a.line1}</Text><Text style={s.small}>{[a.city,a.state,a.postal_code].filter(Boolean).join(', ')}</Text></View><Icon name="chevron-forward" size={16}/></Pressable>)}
   {!!message&&<Text style={s.small}>{message}</Text>}{!!source&&<Text style={s.small}>Address data: {source}. A match is not a guarantee of postal delivery.</Text>}
   <Pressable accessibilityRole="button" onPress={()=>{AU(!auto);SEL(false);}} disabled={disabled}><Text style={s.red}>{auto?'Enter manually without online search':'Enable address suggestions'}</Text></Pressable>
  </View>}
@@ -678,7 +681,7 @@ function CustomerSupport({session,close,signIn}){
     <Image source={CHAT_WALLPAPER} accessible={false} resizeMode="cover" style={cs.wallpaper}/>
     <View pointerEvents="none" style={cs.wallpaperVeil}/>
     <ScrollView ref={list} style={{flex:1}} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} scrollEventThrottle={32} onScroll={e=>{const {contentOffset,contentSize,layoutMeasurement}=e.nativeEvent;nearBottom.current=contentSize.height-contentOffset.y-layoutMeasurement.height<110;}} onContentSizeChange={()=>{if(nearBottom.current)list.current?.scrollToEnd({animated:false});}} contentContainerStyle={cs.messages}>
-     <View style={cs.privatePill}><Icon name="lock-closed-outline" size={12} color="#686675"/><Text style={cs.privateText}>Private conversation</Text></View>
+     <View style={cs.privatePill}><Icon name="lock-closed-outline" size={12} color={COLORS.muted}/><Text style={cs.privateText}>Private conversation</Text></View>
      {!ready&&!error&&<ActivityIndicator color={COLORS.red}/>}
      {ready&&!rows.length&&<View style={cs.messageLine}><ChatAvatar small/><View style={[cs.bubble,cs.incoming]}><Text style={cs.messageText}>Welcome to Ultra Sneakers! How can we help you?</Text></View></View>}
      {entries.map(({m,own,newDay,showAvatar})=><React.Fragment key={m.id}>
@@ -695,13 +698,13 @@ function CustomerSupport({session,close,signIn}){
      </React.Fragment>)}
     </ScrollView>
    </View>
-   {!!error&&<View style={cs.alert}><Icon name="alert-circle-outline" size={19} color={COLORS.red}/><Text accessibilityLiveRegion="polite" style={{flex:1,color:'#8d2038',fontSize:13}}>{error}</Text><ChatButton icon="close" label="Dismiss error" onPress={()=>E('')}/></View>}
+   {!!error&&<View style={cs.alert}><Icon name="alert-circle-outline" size={19} color={COLORS.red}/><Text accessibilityLiveRegion="polite" style={{flex:1,color:COLORS.red,fontSize:13}}>{error}</Text><ChatButton icon="close" label="Dismiss error" onPress={()=>E('')}/></View>}
    {blocked&&<Text style={cs.blocked}>Messaging is unavailable for this account.</Text>}
    {share?<View style={cs.share}><View style={cs.shareHeader}><Text style={cs.headerTitle}>My information</Text><ChatButton icon="close" label="Cancel" onPress={()=>H(false)}/></View><ScrollView keyboardShouldPersistTaps="handled">{fields.map(k=><CheckoutField key={k} label={k} value={info[k]??(k==='Email'?session.user.email||'':'')} onChange={v=>F(old=>({...old,[k]:v}))}/>)}<Action label="Send information" disabled={disabled} onPress={()=>send(null,'Customer information:\n'+fields.map(k=>k+': '+(info[k]??(k==='Email'?session.user.email||'':''))).join('\n'))}/></ScrollView></View>:<View style={cs.composer}>
     {menu&&<View style={cs.attachments}>{[['images-outline','Photos & videos',()=>pick('image/*,video/*')],['camera-outline','Camera',()=>pick('image/*',true)],['mic-outline','Voice',startVoice],['person-circle-outline','My information',()=>{J(false);H(true);}]].map(([icon,label,fn],i)=><Pressable key={label} accessibilityRole="button" accessibilityLabel={label} disabled={(i<3&&Platform.OS!=='web')||(i===2&&(!!pending||micBusy||disabled))} onPress={fn} style={cs.attachmentOption}><View style={cs.attachmentIcon}><Icon name={icon} size={23} color={COLORS.red}/></View><Text style={cs.attachmentLabel}>{label}</Text></Pressable>)}</View>}
     {pending&&<View style={cs.pending}>{pending.type.startsWith('audio/')&&preview?<VoiceMessage uri={preview}/>:<>{pending.type.startsWith('image/')&&preview?<Image source={{uri:preview}} style={cs.pendingPhoto} resizeMode="cover"/>:<View style={cs.pendingPhoto}><Icon name="film-outline" size={23} color={COLORS.red}/></View>}<View style={{flex:1,minWidth:0,gap:3}}><Text style={cs.mediaLabel} numberOfLines={1}>{pending.name}</Text><Text style={cs.timeText}>{(pending.size/1024/1024).toFixed(1)} MB · Ready to send</Text></View></>}<ChatButton icon="close" label="Remove attachment" onPress={()=>A(null)} disabled={busy}/></View>}
     {recording?<View style={cs.recordRow}><View style={cs.recordDot}/><View style={{flex:1}}><Text style={cs.mediaLabel}>Recording voice message</Text><Text style={cs.timeText}>{Math.floor(seconds/60)}:{String(seconds%60).padStart(2,'0')} / 2:00</Text></View><ChatButton icon="close" label="Cancel recording" onPress={()=>finishVoice(true)}/><ChatButton icon="stop" label="Stop and preview recording" primary onPress={()=>finishVoice()}/></View>:
-    <View style={cs.composerRow}><ChatButton icon={menu?'close':'add'} label="Attachments" onPress={()=>J(!menu)} disabled={disabled||micBusy}/><View style={cs.inputWrap}>{Platform.OS==='web'?React.createElement('textarea',{'aria-label':'Message',placeholder:'Message…',value:body,onChange:e=>B(e.target.value),disabled:disabled,maxLength:12000,rows:1,style:{display:'block',boxSizing:'border-box',background:'transparent',border:0,outline:'none',resize:'none',width:'100%',minWidth:0,minHeight:44,maxHeight:100,fontFamily:'inherit',fontSize:16,lineHeight:'20px',padding:'12px 0',color:'#24202a',appearance:'none',WebkitAppearance:'none',overflowY:'auto'}}):<TextInput accessibilityLabel="Message" placeholder="Message…" placeholderTextColor="#8b8791" style={cs.input} value={body} onChangeText={B} multiline maxLength={12000} editable={!disabled}/>}</View>{busy||micBusy?<View style={cs.sending}><ActivityIndicator color={COLORS.red}/></View>:canSend?<ChatButton icon="send" label={pending?'Send attachment':'Send message'} primary onPress={()=>send(pending)} disabled={disabled}/>:<ChatButton icon="mic" label="Record voice message" onPress={startVoice} disabled={disabled}/>}</View>}
+    <View style={cs.composerRow}><ChatButton icon={menu?'close':'add'} label="Attachments" onPress={()=>J(!menu)} disabled={disabled||micBusy}/><View style={cs.inputWrap}>{Platform.OS==='web'?React.createElement('textarea',{'aria-label':'Message',placeholder:'Message…',value:body,onChange:e=>B(e.target.value),disabled:disabled,maxLength:12000,rows:1,style:{display:'block',boxSizing:'border-box',background:'transparent',border:0,outline:'none',resize:'none',width:'100%',minWidth:0,minHeight:44,maxHeight:100,fontFamily:'inherit',fontSize:16,lineHeight:'20px',padding:'12px 0',color:COLORS.text,appearance:'none',WebkitAppearance:'none',overflowY:'auto'}}):<TextInput accessibilityLabel="Message" placeholder="Message…" placeholderTextColor={COLORS.muted} style={cs.input} value={body} onChangeText={B} multiline maxLength={12000} editable={!disabled}/>}</View>{busy||micBusy?<View style={cs.sending}><ActivityIndicator color={COLORS.red}/></View>:canSend?<ChatButton icon="send" label={pending?'Send attachment':'Send message'} primary onPress={()=>send(pending)} disabled={disabled}/>:<ChatButton icon="mic" label="Record voice message" onPress={startVoice} disabled={disabled}/>}</View>}
 
    </View>}
   </>}
@@ -709,56 +712,56 @@ function CustomerSupport({session,close,signIn}){
  </KeyboardAvoidingView>;
 }
 const cs=StyleSheet.create({
- screen:{position:'absolute',top:0,bottom:0,left:0,right:0,zIndex:100,backgroundColor:'#fff'},
- header:{flexDirection:'row',alignItems:'center',gap:10,paddingHorizontal:12,paddingVertical:12,backgroundColor:'#fff',borderBottomWidth:1,borderBottomColor:'#ebe8ed'},
+ screen:{...(Platform.OS==='web'?{backgroundImage:CRYSTAL_BACKGROUND}:{}),position:'absolute',top:0,bottom:0,left:0,right:0,zIndex:100,backgroundColor:COLORS.bg},
+ header:{...crystalWeb,flexDirection:'row',alignItems:'center',gap:10,paddingHorizontal:12,paddingVertical:12,backgroundColor:COLORS.solid,borderBottomWidth:1,borderBottomColor:COLORS.line},
  iconButton:{width:44,height:44,borderRadius:22,alignItems:'center',justifyContent:'center'},
- primaryButton:{backgroundColor:COLORS.red},darkButton:{backgroundColor:'#27272f'},
- headerTitle:{fontSize:15,fontWeight:'800',letterSpacing:.15,color:COLORS.text},headerSubtitle:{fontSize:12,color:'#77717d'},
- privacyIcon:{width:36,height:36,borderRadius:18,backgroundColor:'#fff1f4',alignItems:'center',justifyContent:'center'},
- conversation:{flex:1,minHeight:0,backgroundColor:'#f1f0f4',overflow:'hidden'},
- guestCard:{padding:18,borderRadius:24,backgroundColor:'#fffffff2',borderWidth:1,borderColor:'#e6e2ea',gap:12,alignItems:'center',maxWidth:380,width:'100%',alignSelf:'center'},
+ primaryButton:{backgroundColor:COLORS.action},darkButton:{backgroundColor:COLORS.field},
+ headerTitle:{fontSize:15,fontWeight:'800',letterSpacing:.15,color:COLORS.text},headerSubtitle:{fontSize:12,color:COLORS.muted},
+ privacyIcon:{width:36,height:36,borderRadius:18,backgroundColor:COLORS.tint,alignItems:'center',justifyContent:'center'},
+ conversation:{flex:1,minHeight:0,backgroundColor:COLORS.bg,overflow:'hidden'},
+ guestCard:{padding:18,borderRadius:24,backgroundColor:COLORS.solid,borderWidth:1,borderColor:COLORS.line,gap:12,alignItems:'center',maxWidth:380,width:'100%',alignSelf:'center'},
  wallpaper:{position:'absolute',width:'100%',height:'100%',left:0,top:0},
- wallpaperVeil:{position:'absolute',left:0,right:0,top:0,bottom:0,backgroundColor:'rgba(250,249,252,0.18)'},
+ wallpaperVeil:{position:'absolute',left:0,right:0,top:0,bottom:0,backgroundColor:'rgba(11,22,39,.80)'},
  messages:{paddingHorizontal:12,paddingTop:18,paddingBottom:18,gap:6,width:'100%',maxWidth:680,alignSelf:'center'},
- privatePill:{alignSelf:'center',flexDirection:'row',alignItems:'center',gap:5,paddingHorizontal:11,paddingVertical:6,borderRadius:16,backgroundColor:'#ffffffd9',marginBottom:10},
- privateText:{fontSize:11,fontWeight:'600',color:'#686675'},
- date:{textAlign:'center',fontSize:11,fontWeight:'700',color:'#746d7a',marginTop:12,marginBottom:5},
+ privatePill:{alignSelf:'center',flexDirection:'row',alignItems:'center',gap:5,paddingHorizontal:11,paddingVertical:6,borderRadius:16,backgroundColor:COLORS.solid,marginBottom:10},
+ privateText:{fontSize:11,fontWeight:'600',color:COLORS.muted},
+ date:{textAlign:'center',fontSize:11,fontWeight:'700',color:COLORS.muted,marginTop:12,marginBottom:5},
  messageLine:{flexDirection:'row',alignItems:'flex-end',gap:7,marginBottom:5},
  ownLine:{justifyContent:'flex-end'},
  messageGroup:{maxWidth:'84%',minWidth:0,alignItems:'flex-start',gap:3},
  bubble:{paddingHorizontal:13,paddingVertical:10,borderRadius:19,borderWidth:1,maxWidth:'100%',gap:7},
- incoming:{backgroundColor:'#fff',borderColor:'#e5e1e7',borderBottomLeftRadius:6},
- outgoing:{backgroundColor:'#f9e4eb',borderColor:'#ead0da',borderBottomRightRadius:6},
- messageText:{fontSize:15,lineHeight:21,color:'#24202a',flexShrink:1},
- link:{color:'#8f2140',textDecorationLine:'underline'},
+ incoming:{backgroundColor:'rgba(96,128,174,.42)',borderColor:COLORS.line,borderBottomLeftRadius:6},
+ outgoing:{backgroundColor:'#70273f',borderColor:'rgba(255,187,209,.24)',borderBottomRightRadius:6},
+ messageText:{fontSize:15,lineHeight:21,color:COLORS.text,flexShrink:1},
+ link:{color:'#b4d7ff',textDecorationLine:'underline'},
  timestamp:{flexDirection:'row',alignItems:'center',gap:4,paddingHorizontal:5},
- timeText:{fontSize:10,color:'#6d6873',fontWeight:'500'},
- mediaBubble:{padding:5,paddingHorizontal:5,paddingVertical:5,backgroundColor:'#fff'},
- mediaFrame:{overflow:'hidden',borderRadius:14,backgroundColor:'#f2f1f5',position:'relative'},
+ timeText:{fontSize:10,color:COLORS.muted,fontWeight:'500'},
+ mediaBubble:{padding:5,paddingHorizontal:5,paddingVertical:5,backgroundColor:COLORS.solid},
+ mediaFrame:{overflow:'hidden',borderRadius:14,backgroundColor:COLORS.media,position:'relative'},
  expandOverlay:{position:'absolute',right:8,bottom:8,width:32,height:32,borderRadius:12,backgroundColor:'#171922b8',alignItems:'center',justifyContent:'center'},
  playOverlay:{position:'absolute',left:'50%',top:'50%',marginLeft:-24,marginTop:-24,width:48,height:48,borderRadius:24,backgroundColor:'#171922b8',alignItems:'center',justifyContent:'center'},
  download:{flexDirection:'row',alignItems:'center',justifyContent:'center',gap:7,padding:10,minHeight:40},
  downloadLabel:{fontSize:13,fontWeight:'700',color:COLORS.red},
  mediaUnavailable:{flexDirection:'row',alignItems:'center',gap:8,padding:9,maxWidth:245},
- mediaLabel:{fontSize:13,fontWeight:'600',color:'#514b58',flexShrink:1},
+ mediaLabel:{fontSize:13,fontWeight:'600',color:COLORS.muted,flexShrink:1},
  voice:{flexDirection:'row',alignItems:'center',gap:8,width:218,maxWidth:'100%',padding:6},
- progressTrack:{backgroundColor:'#e8e2e8',height:4,borderRadius:4,overflow:'hidden'},
- progressFill:{backgroundColor:COLORS.red,height:'100%',borderRadius:4},
- alert:{backgroundColor:'#fff1f4',flexDirection:'row',alignItems:'center',gap:7,paddingHorizontal:12,borderTopWidth:1,borderColor:'#f2d9e1'},
- blocked:{padding:12,backgroundColor:'#fff1f4',color:COLORS.red},
- composer:{backgroundColor:'#fff',borderTopWidth:1,borderColor:'#e9e7eb',paddingHorizontal:10,paddingVertical:10,gap:10},
+ progressTrack:{backgroundColor:COLORS.line,height:4,borderRadius:4,overflow:'hidden'},
+ progressFill:{backgroundColor:COLORS.action,height:'100%',borderRadius:4},
+ alert:{backgroundColor:COLORS.tint,flexDirection:'row',alignItems:'center',gap:7,paddingHorizontal:12,borderTopWidth:1,borderColor:COLORS.line},
+ blocked:{padding:12,backgroundColor:COLORS.tint,color:COLORS.red},
+ composer:{...crystalWeb,backgroundColor:COLORS.solid,borderTopWidth:1,borderColor:COLORS.line,paddingHorizontal:10,paddingVertical:10,gap:10},
  composerRow:{flexDirection:'row',alignItems:'flex-end',gap:7,maxWidth:680,width:'100%',alignSelf:'center'},
- inputWrap:{flex:1,minWidth:0,flexDirection:'row',alignItems:'flex-end',borderRadius:25,backgroundColor:'#f3f2f5',borderWidth:1,borderColor:'#eae8ee',minHeight:46,paddingHorizontal:14,overflow:'hidden'},
- input:{flex:1,fontSize:16,lineHeight:20,color:'#24202a',paddingVertical:12,maxHeight:105,minWidth:0},
- recordRow:{flexDirection:'row',alignItems:'center',gap:10,maxWidth:680,width:'100%',alignSelf:'center',padding:8,backgroundColor:'#fff1f4',borderRadius:18},recordDot:{width:10,height:10,borderRadius:5,backgroundColor:COLORS.red},
+ inputWrap:{flex:1,minWidth:0,flexDirection:'row',alignItems:'flex-end',borderRadius:25,backgroundColor:COLORS.field,borderWidth:1,borderColor:COLORS.line,minHeight:46,paddingHorizontal:14,overflow:'hidden'},
+ input:{flex:1,fontSize:16,lineHeight:20,color:COLORS.text,paddingVertical:12,maxHeight:105,minWidth:0},
+ recordRow:{flexDirection:'row',alignItems:'center',gap:10,maxWidth:680,width:'100%',alignSelf:'center',padding:8,backgroundColor:COLORS.tint,borderRadius:18},recordDot:{width:10,height:10,borderRadius:5,backgroundColor:COLORS.action},
  sending:{width:44,height:44,alignItems:'center',justifyContent:'center'},
  attachments:{flexDirection:'row',alignItems:'center',justifyContent:'space-around',gap:8,paddingVertical:6,maxWidth:680,width:'100%',alignSelf:'center'},
  attachmentOption:{alignItems:'center',flex:1,gap:7,paddingVertical:5},
- attachmentIcon:{width:44,height:44,borderRadius:16,backgroundColor:'#fcecf1',alignItems:'center',justifyContent:'center'},
- attachmentLabel:{fontSize:11,fontWeight:'600',color:'#554e5a',textAlign:'center'},
- pending:{flexDirection:'row',alignItems:'center',gap:9,padding:7,borderRadius:14,backgroundColor:'#f5f3f6',maxWidth:680,width:'100%',alignSelf:'center'},
- pendingPhoto:{width:45,height:45,borderRadius:9,backgroundColor:'#fbe5ed',alignItems:'center',justifyContent:'center'},
- share:{backgroundColor:'#fff',padding:12,maxHeight:320,gap:8},shareHeader:{flexDirection:'row',justifyContent:'space-between',alignItems:'center'},
+ attachmentIcon:{width:44,height:44,borderRadius:16,backgroundColor:COLORS.tint,alignItems:'center',justifyContent:'center'},
+ attachmentLabel:{fontSize:11,fontWeight:'600',color:COLORS.muted,textAlign:'center'},
+ pending:{flexDirection:'row',alignItems:'center',gap:9,padding:7,borderRadius:14,backgroundColor:COLORS.field,maxWidth:680,width:'100%',alignSelf:'center'},
+ pendingPhoto:{width:45,height:45,borderRadius:9,backgroundColor:COLORS.tint,alignItems:'center',justifyContent:'center'},
+ share:{backgroundColor:COLORS.solid,padding:12,maxHeight:320,gap:8},shareHeader:{flexDirection:'row',justifyContent:'space-between',alignItems:'center'},
  viewer:{flex:1,backgroundColor:'#101015'},viewerHeader:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',padding:10},viewerTitle:{fontSize:15,fontWeight:'700',color:'white'},viewerContent:{flex:1,minHeight:0,alignItems:'center',justifyContent:'center'}
 });
 function AccountCenter({session,orders,orderLoading,orderError,signOut,authBusy,openSupport,checkoutConfig}){
@@ -774,7 +777,7 @@ function AccountCenter({session,orders,orderLoading,orderError,signOut,authBusy,
  const [avatar,U]=useState(()=>session.user.user_metadata?.store_avatar||null);
  async function saveAvatar(value){B(true);N('');try{const {error}=await db.auth.updateUser({data:{store_avatar:value}});if(error)throw error;U(value);N(value?'Profile photo saved.':'Profile photo removed.');}catch(e){N(e.message);}finally{B(false);}}
  function chooseAvatar(){if(busy)return;if(Platform.OS!=='web'){N('Photo selection is currently available in the web app.');return;}const input=document.createElement('input');input.type='file';input.accept='image/*';input.onchange=async()=>{const file=input.files?.[0];if(!file)return;if(file.size>20*1024*1024){N('Choose a photo under 20 MB.');return;}B(true);N('');let url;try{url=globalThis.URL.createObjectURL(file);const img=await new Promise((resolve,reject)=>{const i=document.createElement('img');i.onload=()=>resolve(i);i.onerror=()=>reject(Error('Unable to open this photo. Try JPG or PNG.'));i.src=url;});const canvas=document.createElement('canvas');canvas.width=128;canvas.height=128;const size=Math.min(img.naturalWidth,img.naturalHeight);canvas.getContext('2d').drawImage(img,(img.naturalWidth-size)/2,(img.naturalHeight-size)/2,size,size,0,0,128,128);let value=canvas.toDataURL('image/jpeg',0.65);if(value.length>18000)value=canvas.toDataURL('image/jpeg',0.4);if(value.length>18000)throw Error('Photo too complex. Choose another image.');await saveAvatar(value);}catch(e){N(e.message);B(false);}finally{if(url)globalThis.URL.revokeObjectURL(url);}};input.click();}
- const avatarView=(size)=><Pressable accessibilityRole="button" accessibilityLabel="Change profile photo" disabled={busy} onPress={chooseAvatar} style={{width:size,height:size,alignItems:'center',justifyContent:'center'}}>{avatar?<Image source={{uri:avatar}} style={{width:size,height:size,borderRadius:size/2}}/>:<Icon name="person-circle-outline" size={size} color={COLORS.red}/>}<View style={{position:'absolute',right:0,bottom:0,backgroundColor:COLORS.red,borderRadius:14,padding:5}}><Icon name="camera" color="white" size={15}/></View></Pressable>;
+ const avatarView=(size)=><Pressable accessibilityRole="button" accessibilityLabel="Change profile photo" disabled={busy} onPress={chooseAvatar} style={{width:size,height:size,alignItems:'center',justifyContent:'center'}}>{avatar?<Image source={{uri:avatar}} style={{width:size,height:size,borderRadius:size/2}}/>:<Icon name="person-circle-outline" size={size} color={COLORS.red}/>}<View style={{position:'absolute',right:0,bottom:0,backgroundColor:COLORS.action,borderRadius:14,padding:5}}><Icon name="camera" color="white" size={15}/></View></Pressable>;
  const fields=['Full name','Username','Phone number','Street address','Apartment / Unit','City','State','ZIP code','Country'];
  const menu=[['person-outline','Personal information','profile'],['location-outline','Shipping address','address'],['card-outline','Payment methods','payment'],['shield-checkmark-outline','Account security','security'],['headset-outline','Customer support','support'],['document-text-outline','Terms & Conditions','terms'],['lock-closed-outline','Privacy','privacy']];
  async function save(){B(true);N('');try{const user=await db.auth.getUser();if(user.error)throw user.error;const merged={...user.data.user.user_metadata?.store_profile,...Object.fromEntries(fields.slice(0,3).map(k=>[k,String(draftProfile[k]||'').trim()]))};const {error}=await db.auth.updateUser({data:{store_profile:merged}});if(error)throw error;S(merged);DP(merged);N('Information saved.');}catch(e){N(e.message);}finally{B(false);}}
@@ -1041,7 +1044,7 @@ function Store(){
  function productGrid(rows){return <View style={s.grid}>{rows.map(p=><ProductCard key={p.id} p={p}/>)}</View>;}
  function counter(value,onMinus,onPlus,canPlus,canMinus=true){return <View style={s.counter}><Pressable accessibilityRole="button" accessibilityLabel="Decrease quantity" onPress={onMinus} disabled={!canMinus} style={[s.counterButton,!canMinus&&s.disabled]}><Icon name="remove" size={19}/></Pressable><Text style={s.counterText}>{value}</Text><Pressable accessibilityRole="button" accessibilityLabel="Increase quantity" onPress={onPlus} disabled={!canPlus} style={[s.counterButton,!canPlus&&s.disabled]}><Icon name="add" size={19}/></Pressable></View>;}
  const heading=detail?'Product details':({home:'Discover',shop:'Shop sneakers',favorites:'Favorites',bag:'Shopping cart',checkout:'Checkout',account:'My account'}[tab]);
- return <SafeAreaView style={s.safe} edges={['top','bottom']}><StatusBar style="dark"/>
+ return <SafeAreaView style={s.safe} edges={['top','bottom']}><StatusBar style="light"/><View pointerEvents="none" style={StyleSheet.absoluteFill}>{Platform.OS!=='web'&&<><View style={{position:'absolute',width:540,height:540,borderRadius:270,top:-320,left:-150,backgroundColor:'#29496d',opacity:.55}}/><View style={{position:'absolute',width:450,height:450,borderRadius:225,right:-260,top:230,backgroundColor:'#472741',opacity:.48}}/></>}</View>
  <View style={s.header}><Pressable accessibilityRole="button" accessibilityLabel="Ultra Sneakers home" style={s.brandLockup} onPress={()=>navigate('home')}><BrandMark size={44}/><View><Text style={s.wordmark}>ULTRA <Text style={s.red}>SNEAKERS</Text></Text><Text style={s.logoSub}>SNEAKER MARKETPLACE</Text></View></Pressable><Pressable accessibilityRole="button" accessibilityLabel={'Shopping cart, '+count+' items'} style={s.headerBag} onPress={()=>navigate('bag')}><Icon name="cart-outline" size={25}/>{count>0&&<View style={s.countBadge}><Text style={s.countBadgeText}>{count>99?'99+':count}</Text></View>}</Pressable></View>
  <KeyboardAvoidingView style={{flex:1}} behavior={Platform.OS==='ios'?'padding':undefined}>
  <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" refreshControl={Platform.OS==='web'?undefined:<RefreshControl refreshing={tab==='checkout'?configBusy:busy} onRefresh={tab==='checkout'?loadCheckoutConfig:loadCatalog} tintColor={COLORS.red}/>} contentContainerStyle={s.page}>
@@ -1096,7 +1099,7 @@ function Store(){
  </View></View>}
  <Modal transparent visible={!!quantityRow&&!detail&&tab==='bag'} animationType="fade" onRequestClose={()=>setQuantityLine(null)}><View style={s.bagModalOverlay}><Pressable style={StyleSheet.absoluteFill} accessibilityLabel="Close quantity picker" onPress={()=>setQuantityLine(null)}/><View style={s.bagModal}><View style={s.sectionRow}><Text style={s.h2}>Select quantity</Text><Pressable accessibilityRole="button" accessibilityLabel="Close quantity picker" onPress={()=>setQuantityLine(null)} style={s.bagRemove}><Icon name="close" size={24}/></Pressable></View><Text style={s.muted}>{quantityRow?.p?.name||''}</Text><ScrollView style={{maxHeight:300}} contentContainerStyle={{gap:6,paddingVertical:4}}>{Array.from({length:quantityLimit},(_,i)=>i+1).map(n=><Pressable key={n} accessibilityRole="radio" accessibilityState={{checked:quantityRow?.quantity===n}} onPress={()=>setBagQuantity(quantityRow,n)} style={[s.bagQuantityOption,quantityRow?.quantity===n&&s.bagFilterActive]}><Text style={s.label}>{n}</Text>{quantityRow?.quantity===n&&<Icon name="checkmark-circle" color={COLORS.red}/>}</Pressable>)}</ScrollView></View></View></Modal>
  <View style={s.nav}>{[['home','home','Home'],['shop','grid','Shop'],['favorites','heart','Favorites'],['bag','cart','Cart'],['account','person','Account']].map(([value,icon,label])=><Pressable key={value} accessibilityRole="tab" accessibilityState={{selected:tab===value||(tab==='checkout'&&value==='bag')}} onPress={()=>navigate(value)} style={({pressed})=>[s.navButton,(tab===value||(tab==='checkout'&&value==='bag'))&&s.navButtonActive,pressed&&{transform:[{scale:.94}]}]}><View style={[s.navIcon, (tab===value||(tab==='checkout'&&value==='bag'))&&s.navIconActive]}><GlassNavIcon name={icon} avatar={session?.user?.user_metadata?.store_avatar}/>{value==='bag'&&count>0&&<View style={s.navBadge}><Text style={s.countBadgeText}>{count>99?'99+':count}</Text></View>}</View><Text style={[s.navLabel,(tab===value||(tab==='checkout'&&value==='bag'))&&s.red]}>{label}</Text></Pressable>)}</View>
- {supportOpen?<CustomerSupport key={session?.user?.id||'guest'} session={session} close={()=>setSupportOpen(false)} signIn={()=>{setSupportOpen(false);navigate('account');}}/>:tab!=='checkout'&&tab!=='bag'&&<Pressable accessibilityRole="button" accessibilityLabel="Customer support chat" onPress={()=>setSupportOpen(true)} style={{position:'absolute',right:16,bottom:80,zIndex:50,backgroundColor:COLORS.red,borderRadius:30,width:56,height:56,alignItems:'center',justifyContent:'center'}}><Icon name="chatbubble-ellipses-outline" size={27} color="white"/></Pressable>}
+ {supportOpen?<CustomerSupport key={session?.user?.id||'guest'} session={session} close={()=>setSupportOpen(false)} signIn={()=>{setSupportOpen(false);navigate('account');}}/>:tab!=='checkout'&&tab!=='bag'&&<Pressable accessibilityRole="button" accessibilityLabel="Customer support chat" onPress={()=>setSupportOpen(true)} style={{position:'absolute',right:16,bottom:80,zIndex:50,backgroundColor:COLORS.action,borderRadius:30,width:56,height:56,alignItems:'center',justifyContent:'center'}}><Icon name="chatbubble-ellipses-outline" size={27} color="white"/></Pressable>}
  </SafeAreaView>;
 }
 export default function App(){return <SafeAreaProvider><Store/></SafeAreaProvider>;}
@@ -1105,96 +1108,96 @@ const s=StyleSheet.create({
  bagTitleRow:{flexDirection:'row',alignItems:'center',gap:8},
  bagShopLink:{flexDirection:'row',alignItems:'center',gap:6,padding:10},
  bagShopText:{fontSize:14,fontWeight:'700',color:COLORS.red},
- bagToolbar:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',backgroundColor:COLORS.card,borderRadius:12,paddingHorizontal:10,borderWidth:1,borderColor:COLORS.line},
+ bagToolbar:{...crystalSurface,flexDirection:'row',alignItems:'center',justifyContent:'space-between',backgroundColor:COLORS.card,borderRadius:12,paddingHorizontal:10,borderWidth:1,borderColor:COLORS.line},
  bagSelectAll:{flexDirection:'row',alignItems:'center',gap:5},
  bagCheckHit:{width:36,height:44,alignItems:'center',justifyContent:'center'},
  bagCheck:{width:22,height:22,borderRadius:11,borderWidth:1.5,borderColor:'#a5a6af',backgroundColor:COLORS.card,alignItems:'center',justifyContent:'center'},
- bagCheckOn:{backgroundColor:COLORS.red,borderColor:COLORS.red},
+ bagCheckOn:{backgroundColor:COLORS.action,borderColor:COLORS.red},
  bagFilters:{gap:7,paddingVertical:2},
  bagFilter:{paddingHorizontal:12,paddingVertical:8,borderRadius:20,borderWidth:1,borderColor:COLORS.line,backgroundColor:COLORS.card},
  bagFilterActive:{backgroundColor:COLORS.tint,borderColor:COLORS.red},
  bagFilterText:{fontSize:13,fontWeight:'600',color:COLORS.muted},
  bagFilterTextActive:{color:COLORS.red,fontWeight:'800'},
- bagShippingNotice:{flexDirection:'row',alignItems:'center',gap:8,backgroundColor:'#edf8f0',borderRadius:10,padding:11},
+ bagShippingNotice:{flexDirection:'row',alignItems:'center',gap:8,backgroundColor:'rgba(65,163,114,.16)',borderRadius:10,padding:11},
  bagGroupTitle:{fontSize:14,fontWeight:'800',color:COLORS.muted,marginTop:4},
- bagItem:{backgroundColor:COLORS.card,borderRadius:8,borderWidth:1,borderColor:COLORS.line,padding:8,gap:6},
+ bagItem:{...crystalSurface,backgroundColor:COLORS.card,borderRadius:8,borderWidth:1,borderColor:COLORS.line,padding:8,gap:6},
  bagItemSelected:{borderColor:COLORS.line},
  bagItemMain:{flexDirection:'row',alignItems:'center',gap:8},
- bagPhoto:{width:96,height:108,borderRadius:6,backgroundColor:'#f2f2f4'},
+ bagPhoto:{width:96,height:108,borderRadius:6,backgroundColor:COLORS.media},
  bagItemInfo:{flex:1,gap:5,minWidth:0},
  bagItemTop:{flexDirection:'row',alignItems:'flex-start',gap:4},
  bagRemove:{padding:5,minWidth:32,minHeight:32,alignItems:'center',justifyContent:'center'},
  bagBadges:{flexDirection:'row',gap:6,flexWrap:'wrap',alignItems:'center'},
- bagFreeTag:{flexDirection:'row',alignItems:'center',gap:3,backgroundColor:'#edf8f0',borderRadius:5,paddingHorizontal:5,paddingVertical:3},
+ bagFreeTag:{flexDirection:'row',alignItems:'center',gap:3,backgroundColor:'rgba(65,163,114,.16)',borderRadius:5,paddingHorizontal:5,paddingVertical:3},
  bagFreeText:{color:COLORS.green,fontSize:12,fontWeight:'700',flexShrink:1},
  bagStatus:{fontSize:12,fontWeight:'700'},
  bagLinePrice:{color:COLORS.red,fontSize:19,fontWeight:'900'},
  bagQuantity:{borderWidth:1,borderColor:COLORS.line,borderRadius:8,flexDirection:'row',alignItems:'center',gap:10,paddingHorizontal:10,minHeight:36,backgroundColor:COLORS.bg},
  bagEta:{flexDirection:'row',alignItems:'center',gap:6,paddingLeft:8},
- bagFooter:{backgroundColor:COLORS.card,borderTopWidth:1,borderColor:COLORS.line},
+ bagFooter:{...crystalSurface,backgroundColor:COLORS.card,borderTopWidth:1,borderColor:COLORS.line},
  bagFooterInner:{width:'100%',maxWidth:1024,alignSelf:'center',paddingHorizontal:16,paddingVertical:10,gap:6},
  bagFooterRow:{flexDirection:'row',alignItems:'center',gap:6},
  bagFooterTotal:{flex:1,minWidth:85,gap:2},
  bagFooterPrice:{fontSize:23,fontWeight:'900',color:COLORS.red},
- bagCheckout:{flex:1.35,backgroundColor:COLORS.red,borderRadius:28,minHeight:48,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:10,padding:10},
+ bagCheckout:{flex:1.35,backgroundColor:COLORS.action,borderRadius:28,minHeight:48,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:10,padding:10},
  bagCheckoutText:{fontSize:16,fontWeight:'800',color:'white'},
  bagPayMethods:{fontSize:12,color:COLORS.muted,textAlign:'right'},
  bagBreakdown:{gap:8,paddingBottom:10,borderBottomWidth:1,borderColor:COLORS.line},
  bagModalOverlay:{flex:1,backgroundColor:'#0007',justifyContent:'center',alignItems:'center',padding:20},
- bagModal:{width:'100%',maxWidth:440,backgroundColor:COLORS.card,borderRadius:18,padding:16,gap:8},
+ bagModal:{...crystalWeb,width:'100%',maxWidth:440,backgroundColor:COLORS.solid,borderRadius:18,padding:16,gap:8},
  bagQuantityOption:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',paddingHorizontal:14,paddingVertical:10,borderWidth:1,borderColor:COLORS.line,borderRadius:8},
 
  checkoutStack:{gap:13},
  checkoutProgress:{flexDirection:'row',alignItems:'center',gap:9,paddingVertical:8},
- progressDot:{height:11,width:11,borderRadius:6,backgroundColor:COLORS.red},
+ progressDot:{height:11,width:11,borderRadius:6,backgroundColor:COLORS.action},
  progressLine:{height:1,flex:1,backgroundColor:COLORS.line},
  checkoutLoading:{flexDirection:'row',alignItems:'center',gap:10,padding:12},
- checkoutNotice:{flexDirection:'row',gap:12,alignItems:'flex-start',padding:15,borderRadius:14,backgroundColor:'#fff6e9',borderColor:'#eed7b3',borderWidth:1},
- retryLink:{color:'#bc2445',fontSize:13,fontWeight:'700',paddingVertical:9},
+ checkoutNotice:{flexDirection:'row',gap:12,alignItems:'flex-start',padding:15,borderRadius:14,backgroundColor:'rgba(160,109,50,.22)',borderColor:'rgba(255,208,151,.32)',borderWidth:1},
+ retryLink:{color:COLORS.red,fontSize:13,fontWeight:'700',paddingVertical:9},
  formField:{gap:7},
  formRow:{flexDirection:'row',gap:10},
  fieldDisabled:{opacity:.65},
  paymentOption:{flexDirection:'row',gap:11,alignItems:'center',padding:14,borderRadius:11,borderColor:COLORS.line,borderWidth:1,backgroundColor:COLORS.bg},
- paymentSelected:{borderColor:COLORS.red,backgroundColor:'#fff0f2'},
+ paymentSelected:{borderColor:COLORS.red,backgroundColor:COLORS.tint},
  moneyValue:{fontSize:15,fontWeight:'700',color:COLORS.text},
- reviewCard:{borderColor:'#eabcc6'},
+ reviewCard:{borderColor:COLORS.line},
  reviewItem:{flexDirection:'row',alignItems:'flex-start',gap:12,paddingVertical:9,borderBottomColor:COLORS.line,borderBottomWidth:1},
  checkoutDivider:{height:1,backgroundColor:COLORS.line,marginVertical:5},
  receiptCard:{alignItems:'stretch',gap:14},
  receiptStatus:{flexDirection:'row',gap:12,backgroundColor:COLORS.bg,borderRadius:10,padding:12,justifyContent:'space-between'},
  orderNumber:{fontSize:20,fontWeight:'800',color:COLORS.text},
- safe:{flex:1,backgroundColor:COLORS.bg},
- header:{paddingHorizontal:16,paddingVertical:10,borderBottomWidth:1,borderColor:COLORS.line,backgroundColor:COLORS.card,flexDirection:'row',justifyContent:'space-between',alignItems:'center'},
+ safe:{flex:1,backgroundColor:COLORS.bg,...(Platform.OS==='web'?{backgroundImage:CRYSTAL_BACKGROUND}:{})},
+ header:{...crystalSurface,paddingHorizontal:16,paddingVertical:10,borderBottomWidth:1,borderColor:COLORS.line,backgroundColor:COLORS.card,flexDirection:'row',justifyContent:'space-between',alignItems:'center'},
  brandLockup:{flexDirection:'row',alignItems:'center',gap:9},
  wordmark:{color:COLORS.text,fontSize:19,fontWeight:'900',letterSpacing:-.65},red:{color:COLORS.red},
  logoSub:{color:COLORS.muted,fontSize:8,letterSpacing:1.15,marginTop:2,fontWeight:'600'},
  headerBag:{width:44,height:44,backgroundColor:COLORS.bg,borderRadius:15,alignItems:'center',justifyContent:'center',position:'relative'},
- countBadge:{position:'absolute',right:0,top:1,minWidth:18,height:18,borderRadius:9,backgroundColor:COLORS.red,alignItems:'center',justifyContent:'center',paddingHorizontal:4},
+ countBadge:{position:'absolute',right:0,top:1,minWidth:18,height:18,borderRadius:9,backgroundColor:COLORS.action,alignItems:'center',justifyContent:'center',paddingHorizontal:4},
  countBadgeText:{fontSize:9,fontWeight:'800',color:'white'},
  page:{width:'100%',maxWidth:1024,alignSelf:'center',paddingHorizontal:16,paddingTop:12,paddingBottom:28,gap:13},
  h1:{color:COLORS.text,fontSize:26,fontWeight:'900',letterSpacing:-.7},
  h2:{color:COLORS.text,fontSize:19,fontWeight:'800',letterSpacing:-.4},
  muted:{color:COLORS.muted,fontSize:14,lineHeight:21},small:{color:COLORS.muted,fontSize:12,lineHeight:17},
- hero:{backgroundColor:'#ffe7eb',borderRadius:19,padding:18,minHeight:166,overflow:'hidden',flexDirection:'row',alignItems:'center',gap:10},
+ hero:{...crystalSurface,backgroundColor:'rgba(144,174,216,.18)',borderRadius:19,padding:18,minHeight:166,overflow:'hidden',flexDirection:'row',alignItems:'center',gap:10},
  heroCopy:{flex:1,zIndex:1,alignSelf:'center'},
  heroKicker:{color:COLORS.red,fontSize:10,fontWeight:'800',letterSpacing:1.15},
- heroTitle:{fontSize:30,color:'#25202a',fontWeight:'900',lineHeight:32,marginTop:7,marginBottom:12,letterSpacing:-1.4},
- heroAction:{flexDirection:'row',gap:7,alignSelf:'flex-start',alignItems:'center',backgroundColor:COLORS.red,paddingVertical:10,paddingHorizontal:12,borderRadius:9},
+ heroTitle:{fontSize:30,color:COLORS.text,fontWeight:'900',lineHeight:32,marginTop:7,marginBottom:12,letterSpacing:-1.4},
+ heroAction:{flexDirection:'row',gap:7,alignSelf:'flex-start',alignItems:'center',backgroundColor:COLORS.action,paddingVertical:10,paddingHorizontal:12,borderRadius:9},
  heroActionText:{color:'white',fontWeight:'800',fontSize:12},
- heroImageWrap:{width:'44%',maxWidth:260,aspectRatio:1,borderRadius:15,overflow:'hidden',backgroundColor:'#fff7f8'},
- heroPhoto:{width:'100%',height:'100%',backgroundColor:'#fff7f8'},
- action:{backgroundColor:COLORS.red,borderRadius:10,paddingVertical:14,paddingHorizontal:15,flexDirection:'row',justifyContent:'center',alignItems:'center',gap:8,marginTop:8,minHeight:45},
+ heroImageWrap:{width:'44%',maxWidth:260,aspectRatio:1,borderRadius:15,overflow:'hidden',backgroundColor:COLORS.media},
+ heroPhoto:{width:'100%',height:'100%',backgroundColor:COLORS.media},
+ action:{backgroundColor:COLORS.action,borderRadius:14,paddingVertical:14,paddingHorizontal:15,flexDirection:'row',justifyContent:'center',alignItems:'center',gap:8,marginTop:8,minHeight:45},
  actionSecondary:{backgroundColor:COLORS.card,borderWidth:1,borderColor:COLORS.line},
  actionLabel:{color:'white',fontWeight:'800',fontSize:14,textAlign:'center'},actionSecondaryLabel:{color:COLORS.text},disabled:{opacity:.45},
- search:{flexDirection:'row',alignItems:'center',gap:9,paddingHorizontal:13,borderRadius:12,borderWidth:1.5,borderColor:'#e8a8b8',backgroundColor:COLORS.card},
+ search:{...crystalSurface,flexDirection:'row',alignItems:'center',gap:9,paddingHorizontal:13,borderRadius:12,borderWidth:1.5,borderColor:COLORS.line,backgroundColor:COLORS.card},
  searchInput:{color:COLORS.text,flex:1,minWidth:0,paddingVertical:12,fontSize:15},
  sectionRow:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',gap:8},
  quickCategories:{flexDirection:'row',justifyContent:'space-between',alignItems:'flex-start',gap:4,paddingVertical:2},
  categoryButton:{flex:1,minWidth:0,alignItems:'center',gap:6},
  categoryIcon:{height:47,width:47,borderRadius:15,backgroundColor:COLORS.card,borderWidth:1,borderColor:COLORS.line,alignItems:'center',justifyContent:'center'},
- categoryActive:{backgroundColor:'#ffe8ed',borderColor:'#edb6c2'},
+ categoryActive:{backgroundColor:COLORS.tint,borderColor:COLORS.red},
  categoryLabel:{fontSize:11,fontWeight:'700',color:COLORS.text,textAlign:'center'},
- classification:{backgroundColor:COLORS.card,borderWidth:1,borderColor:COLORS.line,borderRadius:13,padding:10,gap:8},
+ classification:{...crystalSurface,backgroundColor:COLORS.card,borderWidth:1,borderColor:COLORS.line,borderRadius:13,padding:10,gap:8},
  filterHeading:{flexDirection:'row',alignItems:'center',gap:6},
  filterTitle:{color:COLORS.text,fontWeight:'800',fontSize:13},
  brandChips:{flexDirection:'row',gap:7,paddingVertical:1},
@@ -1202,7 +1205,7 @@ const s=StyleSheet.create({
  brandGrid:{flexDirection:'row',flexWrap:'wrap',gap:7,paddingVertical:1},
  brandTileCompact:{width:'31.5%'},
  brandTileActive:{backgroundColor:COLORS.tint,borderColor:COLORS.red},
- brandLogoFrame:{height:36,width:62,alignItems:'center',justifyContent:'center'},
+ brandLogoFrame:{height:36,width:62,alignItems:'center',justifyContent:'center',backgroundColor:'#f1f4f9',borderRadius:7},
  brandLogo:{width:60,height:36},
  brandTileLabel:{fontSize:10.5,lineHeight:13,fontWeight:'700',color:COLORS.text,textAlign:'center'},
 
@@ -1214,10 +1217,10 @@ const s=StyleSheet.create({
  sortText:{fontSize:12,fontWeight:'700',color:COLORS.text},
  refreshIcon:{width:38,height:38,alignItems:'center',justifyContent:'center',borderRadius:10,backgroundColor:COLORS.card,borderWidth:1,borderColor:COLORS.line},
  grid:{flexDirection:'row',flexWrap:'wrap',gap:10},
- productCard:{borderRadius:14,backgroundColor:COLORS.card,borderWidth:1,borderColor:COLORS.line,overflow:'hidden',position:'relative'},
- productPhotoWrap:{backgroundColor:'#f3f3f5'},productPhoto:{width:'100%',aspectRatio:1,backgroundColor:'#f3f3f5'},
- noImage:{alignItems:'center',justifyContent:'center',gap:6,backgroundColor:'#f3f3f5'},
- heart:{position:'absolute',top:8,right:8,borderRadius:20,width:36,height:36,backgroundColor:'#ffffffed',alignItems:'center',justifyContent:'center',borderWidth:1,borderColor:'#e2e3e7'},
+ productCard:{borderRadius:17,backgroundColor:COLORS.card,borderWidth:1,borderColor:COLORS.line,overflow:'hidden',position:'relative'},
+ productPhotoWrap:{backgroundColor:COLORS.media},productPhoto:{width:'100%',aspectRatio:1,backgroundColor:COLORS.media},
+ noImage:{alignItems:'center',justifyContent:'center',gap:6,backgroundColor:COLORS.solid},
+ heart:{position:'absolute',top:8,right:8,borderRadius:20,width:36,height:36,backgroundColor:'rgba(19,34,55,.88)',alignItems:'center',justifyContent:'center',borderWidth:1,borderColor:COLORS.line},
  productText:{padding:11,gap:5},
  brandLabel:{fontSize:11,color:COLORS.muted,fontWeight:'600'},
  productName:{color:COLORS.text,fontSize:15,fontWeight:'700',lineHeight:19},
@@ -1225,33 +1228,33 @@ const s=StyleSheet.create({
  productMeta:{flexDirection:'row',gap:5,alignItems:'center'},
  stockDot:{height:7,width:7,borderRadius:4},availability:{fontSize:11,fontWeight:'700'},
  shippingText:{fontSize:11,color:COLORS.muted,fontWeight:'500',flexShrink:1},
- empty:{borderRadius:15,padding:28,backgroundColor:COLORS.card,alignItems:'center',gap:12,marginTop:12,borderWidth:1,borderColor:COLORS.line},
+ empty:{...crystalSurface,borderRadius:15,padding:28,backgroundColor:COLORS.card,alignItems:'center',gap:12,marginTop:12,borderWidth:1,borderColor:COLORS.line},
  back:{flexDirection:'row',alignItems:'center',gap:4,alignSelf:'flex-start',paddingVertical:5},
- detailPhotoWrap:{position:'relative',backgroundColor:'#f1f1f3',borderRadius:18,overflow:'hidden'},
- detailPhoto:{width:'100%',height:300,backgroundColor:'#f1f1f3'},
+ detailPhotoWrap:{position:'relative',backgroundColor:COLORS.media,borderRadius:16,overflow:'hidden',marginHorizontal:-12},
+ detailPhoto:{width:'100%',height:300,backgroundColor:COLORS.media},
  thumbnails:{gap:8,paddingVertical:4},thumbnail:{width:65,height:65,borderWidth:1,borderColor:COLORS.line,borderRadius:9,overflow:'hidden'},
  thumbImage:{width:'100%',height:'100%'},detailTitle:{color:COLORS.text,fontSize:29,lineHeight:34,fontWeight:'900',letterSpacing:-.7},
  detailPrice:{color:COLORS.red,fontSize:25,fontWeight:'900'},
- shippingPanel:{backgroundColor:'#edf8f1',padding:12,borderRadius:11,flexDirection:'row',alignItems:'center',gap:8},
+ shippingPanel:{backgroundColor:'rgba(65,163,114,.16)',padding:12,borderRadius:11,flexDirection:'row',alignItems:'center',gap:8},
  label:{fontSize:14,color:COLORS.text,fontWeight:'700',marginTop:5},
  counter:{flexDirection:'row',alignItems:'center',gap:12,alignSelf:'flex-start'},
  counterButton:{height:38,width:38,backgroundColor:COLORS.card,borderRadius:9,borderWidth:1,borderColor:COLORS.line,justifyContent:'center',alignItems:'center'},
  counterText:{color:COLORS.text,minWidth:24,textAlign:'center',fontSize:17,fontWeight:'800'},
- notice:{color:COLORS.amber,backgroundColor:'#fff6e9',padding:12,borderRadius:10,fontSize:13,lineHeight:19},
+ notice:{color:COLORS.amber,backgroundColor:'rgba(160,109,50,.22)',padding:12,borderRadius:10,fontSize:13,lineHeight:19},
  warning:{color:COLORS.amber,fontSize:12},
- cartCard:{flexDirection:'row',gap:13,backgroundColor:COLORS.card,borderWidth:1,borderColor:COLORS.line,borderRadius:15,padding:13},
- cartImage:{width:100,height:100,borderRadius:10,backgroundColor:'#f2f2f4'},
+ cartCard:{...crystalSurface,flexDirection:'row',gap:13,backgroundColor:COLORS.card,borderWidth:1,borderColor:COLORS.line,borderRadius:15,padding:13},
+ cartImage:{width:100,height:100,borderRadius:10,backgroundColor:COLORS.media},
  cartInfo:{flex:1,gap:6},removeButton:{flexDirection:'row',alignItems:'center',gap:5,alignSelf:'flex-start',paddingVertical:4},
  remove:{color:COLORS.red,fontWeight:'600',fontSize:13},
- summary:{borderColor:COLORS.line,borderWidth:1,borderRadius:16,backgroundColor:COLORS.card,padding:16,gap:10},
- input:{backgroundColor:COLORS.bg,color:COLORS.text,borderColor:COLORS.line,borderWidth:1,borderRadius:10,padding:13,fontSize:16},
+ summary:{...crystalSurface,borderColor:COLORS.line,borderWidth:1,borderRadius:16,backgroundColor:COLORS.card,padding:16,gap:10},
+ input:{backgroundColor:COLORS.field,color:COLORS.text,borderColor:COLORS.line,borderWidth:1,borderRadius:10,padding:13,fontSize:16},
  accountSwitch:{color:COLORS.red,fontSize:14,fontWeight:'700',paddingVertical:8,textAlign:'center'},
- nav:{flexDirection:'row',backgroundColor:'rgba(255,255,255,0.48)',borderWidth:1,borderColor:'rgba(255,255,255,0.85)',borderRadius:30,marginHorizontal:10,marginTop:5,marginBottom:8,padding:5,shadowColor:'#29334e',shadowOffset:{width:0,height:5},shadowOpacity:.18,shadowRadius:15,elevation:8,...(Platform.OS==='web'?{backdropFilter:'blur(24px) saturate(180%)',WebkitBackdropFilter:'blur(24px) saturate(180%)',boxShadow:'0 5px 24px #26334e26, inset 0 1px 1px #ffffff'}:{})},
+ nav:{flexDirection:'row',backgroundColor:'rgba(47,65,92,.82)',borderWidth:1,borderColor:COLORS.line,borderRadius:29,marginHorizontal:10,marginTop:5,marginBottom:8,padding:5,...crystalWeb},
  navButton:{flex:1,alignItems:'center',gap:2,paddingVertical:5,borderRadius:23,minWidth:0},
- navButtonActive:{backgroundColor:'transparent'},
+ navButtonActive:{backgroundColor:COLORS.tint},
  navIcon:{width:47,height:36,borderRadius:18,alignItems:'center',justifyContent:'center',position:'relative'},
- navIconActive:{backgroundColor:'transparent'},
- navBadge:{position:'absolute',right:0,top:0,minWidth:16,height:16,borderRadius:8,backgroundColor:COLORS.red,alignItems:'center',justifyContent:'center',paddingHorizontal:3},
+ navIconActive:{backgroundColor:'rgba(217,235,255,.07)'},
+ navBadge:{position:'absolute',right:0,top:0,minWidth:16,height:16,borderRadius:8,backgroundColor:COLORS.action,alignItems:'center',justifyContent:'center',paddingHorizontal:3},
  navLabel:{color:COLORS.muted,fontSize:11,fontWeight:'700'}
 });
 
