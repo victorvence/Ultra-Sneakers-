@@ -264,7 +264,7 @@ function AddressEditor({address,onChange,onSelect,disabled,token}){
 function MoneyRow({label,value,currency='USD',discount=false,total=false}){
  return <View style={s.sectionRow}><Text style={total?s.h2:s.muted}>{label}</Text><Text style={[total?s.detailPrice:s.moneyValue,discount&&value>0&&{color:COLORS.green}]}>{discount&&value>0?'−':''}{checkoutMoney(value,currency)}</Text></View>;
 }
-function CheckoutScreen({session,cart,config,configBusy,configError,refreshConfig,goBack,goOrders,onPlaced,onSubmitBusy}){
+function CheckoutScreen({session,cart,config,configBusy,configError,refreshConfig,goBack,goOrders,onPlaced,onSubmitBusy,directPurchase=null}){
  const uid=session?.user?.id;
  const retryKey=uid?CHECKOUT_ATTEMPT+':'+URL+':'+uid:null;
  const [form,setForm]=useState(()=>profileAddress(session.user.user_metadata));
@@ -467,10 +467,11 @@ function CheckoutScreen({session,cart,config,configBusy,configError,refreshConfi
   </View>{!!message&&<Text style={s.notice}>{message}</Text>}
  </View>;
  return <View style={s.checkoutStack}>
-  <Pressable onPress={goBack} disabled={submitBusy} style={s.back}><Icon name="chevron-back" size={20}/><Text style={s.muted}>Back to shopping cart</Text></Pressable>
+  <Pressable onPress={goBack} disabled={submitBusy} style={s.back}><Icon name="chevron-back" size={20}/><Text style={s.muted}>{directPurchase?'Back to product':'Back to shopping cart'}</Text></Pressable>
   <Text style={s.h1}>Checkout</Text>
   <View style={s.checkoutProgress}><View style={s.progressDot}/><Text style={s.label}>Delivery & payment</Text><View style={s.progressLine}/><Text style={[s.small,quote&&{color:COLORS.green}]}>Review</Text></View>
-  <View style={s.summary}><View style={s.sectionRow}><Text style={s.h2}>Your account</Text><Icon name="shield-checkmark-outline" color={COLORS.green}/></View><Text style={s.muted}>{session?.user?.email}</Text><Text style={s.small}>{cart.reduce((n,l)=>n+l.quantity,0)} item(s) in your cart</Text></View>
+  <View style={s.summary}><View style={s.sectionRow}><Text style={s.h2}>Your account</Text><Icon name="shield-checkmark-outline" color={COLORS.green}/></View><Text style={s.muted}>{session?.user?.email}</Text><Text style={s.small}>{cart.reduce((n,l)=>n+l.quantity,0)} item(s) in this order</Text></View>
+  {directPurchase&&<View style={s.summary}><Text style={s.h2}>Buy Now selection</Text><Text style={s.productName}>{directPurchase.productName}</Text><Text style={s.muted}>{[directPurchase.gender,directPurchase.color,directPurchase.sizeLabel?'Size '+directPurchase.sizeLabel:null].filter(Boolean).join(' · ')}</Text><Text style={s.small}>{directPurchase.quantity} × {directPurchase.kind==='preorder'?'Pre-order':'In stock'} · Your saved cart is unchanged.</Text></View>}
   {configBusy&&!config&&<View style={s.checkoutLoading}><ActivityIndicator color={COLORS.red}/><Text style={s.muted}>Loading store settings…</Text></View>}
   {!!configError&&<View style={s.summary}><Text style={s.notice}>{configError}</Text><Action secondary label="Reload checkout settings" disabled={configBusy||formDisabled} onPress={refreshConfig}/></View>}
   {!!config&&config.maintenance_mode&&<Text style={s.notice}>{config.maintenance_message||'The store is under maintenance.'}</Text>}
@@ -806,6 +807,7 @@ function Store(){
  const {width}=useWindowDimensions();
  const [tab,setTab]=useState('home'),[products,setProducts]=useState([]),[variants,setVariants]=useState([]),[busy,setBusy]=useState(true),[catalogReady,setCatalogReady]=useState(false),[error,setError]=useState('');
  const [search,setSearch]=useState(''),[brand,setBrand]=useState(''),[model,setModel]=useState(''),[category,setCategory]=useState('all'),[sort,setSort]=useState('featured'),[favorites,setFavorites]=useState([]),[cart,setCart]=useState([]),[hydrated,setHydrated]=useState(false);
+ const [directPurchase,setDirectPurchase]=useState(null);
  const [bagFilter,setBagFilter]=useState('all'),[quantityLine,setQuantityLine]=useState(null),[bagSummaryOpen,setBagSummaryOpen]=useState(false);
  const [selectedProduct,setSelectedProduct]=useState(null),[photo,setPhoto]=useState(0),[gender,setGender]=useState(''),[color,setColor]=useState(''),[variantId,setVariantId]=useState(''),[fulfillment,setFulfillment]=useState('stock'),[quantity,setQuantity]=useState(1),[detailMsg,setDetailMsg]=useState('');
  const [session,setSession]=useState(null),[authReady,setAuthReady]=useState(!db),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[register,setRegister]=useState(false),[authBusy,setAuthBusy]=useState(false),[authMsg,setAuthMsg]=useState('');
@@ -845,6 +847,7 @@ function Store(){
  const cartRows=cart.map(l=>({ ...l,p:productMap.get(l.productId),v:variantMap.get(l.variantId) }));
  const validRow=l=>!!l.p&&!!l.v&&l.v.product_id===l.productId&&(l.kind==='preorder'?l.v.allow_preorder:l.quantity<=l.v.stock);
  const selectedCart=useMemo(()=>cart.filter(l=>l.selected!==false),[cart]);
+ const checkoutCart=useMemo(()=>directPurchase?[directPurchase]:selectedCart,[directPurchase,selectedCart]);
  const selectedRows=cartRows.filter(l=>l.selected!==false),otherRows=cartRows.filter(l=>l.selected===false);
  const shipsFree=l=>l.p?.shipping_included===true;
  const freeRows=cartRows.filter(shipsFree),stockRows=cartRows.filter(l=>l.kind==='stock'),preorderRows=cartRows.filter(l=>l.kind==='preorder');
@@ -928,22 +931,35 @@ function Store(){
   if(tab==='checkout')loadCheckoutConfig();
  },[tab]);
  useEffect(()=>{
-  if(tab==='account'&&session?.user?.id&&checkoutRedirect.current){if(canCheckout)navigate('checkout');else navigate('bag');}
- },[tab,session?.user?.id]);
+  if(tab==='account'&&session?.user?.id&&checkoutRedirect.current){if(directPurchase||canCheckout)navigate('checkout');else navigate('bag');}
+ },[tab,session?.user?.id,directPurchase,canCheckout]);
  function navigate(next,preserveCheckoutIntent=false){
   if(navigationLock.current)return;
-  if(!preserveCheckoutIntent)checkoutRedirect.current=false;
+  if(!preserveCheckoutIntent){checkoutRedirect.current=false;if(next!=='checkout')setDirectPurchase(null);}
   if(next==='home')clearCatalogFilters();
   setSelectedProduct(null);setTab(next);scroll.current?.scrollTo({y:0,animated:false});
  }
  function openCheckout(){
-  if(!canCheckout||navigationLock.current)return;
+  if((!directPurchase&&!canCheckout)||navigationLock.current)return;
   if(!session?.user?.id){checkoutRedirect.current=true;navigate('account',true);return;}
   navigate('checkout');
+ }
+ function buyNow(){
+  if(navigationLock.current||!detail||!chosen||chosen.product_id!==detail.id||!hydrated||!catalogReady||!authReady||busy||!Number.isSafeInteger(quantity)||quantity<1||quantity>available(chosen,fulfillment))return;
+  // An independent order draft: never add, select, remove, or change existing cart lines.
+  setDirectPurchase({id:cartKey(chosen.id,fulfillment),productId:detail.id,variantId:chosen.id,kind:fulfillment,quantity,productName:detail.name,gender:chosen.gender,color:chosen.color,sizeLabel:chosen.size_label,origin:tab});
+  if(!session?.user?.id){checkoutRedirect.current=true;navigate('account',true);}else navigate('checkout');
+ }
+ function backFromCheckout(){
+  if(!directPurchase){navigate('bag');return;}
+  if(navigationLock.current)return;
+  const line=directPurchase;checkoutRedirect.current=false;setDirectPurchase(null);
+  setTab(line.origin==='checkout'?'shop':line.origin);setSelectedProduct(line.productId);setVariantId(line.variantId);setGender(line.gender||'');setColor(line.color||'');setQuantity(line.quantity);setFulfillment(line.kind);setDetailMsg('');scroll.current?.scrollTo({y:0,animated:false});
  }
  function setCheckoutNavigationBusy(value){navigationLock.current=value;}
  async function finishCheckout(uid){
   if(!mounted.current||currentUserRef.current!==uid)return false;
+  if(directPurchase)return true; // Buy Now is independent; keep the saved cart untouched.
   // Keep every line that was not included in the confirmed order.
   const purchased=new Set(selectedCart.map(l=>l.id));
   const remaining=cart.filter(l=>!purchased.has(l.id));
@@ -1031,7 +1047,7 @@ function Store(){
   }catch(e){setAuthMsg(e.message||'Unable to sign in.');}
   finally{setAuthBusy(false);}
  }
- async function signOut(){setAuthBusy(true);setAuthMsg('');try{const {error}=await db.auth.signOut();if(error)throw error;currentUserRef.current=null;checkoutRedirect.current=false;setSession(null);setOrders([]);setPassword('');setOtpStage(false);setOtpCode('');setOtpMail('');}catch(e){setAuthMsg(e.message);}finally{setAuthBusy(false);}}
+ async function signOut(){setAuthBusy(true);setAuthMsg('');try{const {error}=await db.auth.signOut();if(error)throw error;currentUserRef.current=null;checkoutRedirect.current=false;setDirectPurchase(null);setSession(null);setOrders([]);setPassword('');setOtpStage(false);setOtpCode('');setOtpMail('');}catch(e){setAuthMsg(e.message);}finally{setAuthBusy(false);}}
  function ProductCard({p}){
   const rows=variantsByProduct.get(p.id)||[],hasStock=rows.some(v=>v.stock>0),hasPre=rows.some(v=>v.allow_preorder);
   const columns=width>=800?3:2,w=(Math.min(width,1024)-32-10*(columns-1))/columns;
@@ -1056,8 +1072,9 @@ function Store(){
  {colorOptions.length>0&&<><Text style={s.label}>Color</Text><View style={s.chips}>{colorOptions.map(c=><Chip key={c} label={c} active={color===c} onPress={()=>changeColor(c)}/>)}</View></>}
  <Text style={s.label}>Size</Text><View style={s.chips}>{sizeOptions.map(v=><Chip key={v.id} label={v.size_label||'One size'} active={variantId===v.id} disabled={!(v.stock>0||v.allow_preorder)} onPress={()=>chooseVariant(v)}/>)}</View>
  {!sizeOptions.length&&<Text style={s.muted}>No variants available for this selection.</Text>}
- {chosen&&<><Text style={s.label}>Availability</Text><View style={s.chips}>{chosen.stock>0&&<Chip label="In stock" active={fulfillment==='stock'} onPress={()=>{setFulfillment('stock');setQuantity(1);setDetailMsg('');}}/>}{chosen.allow_preorder&&<Chip label="Pre-order" active={fulfillment==='preorder'} onPress={()=>{setFulfillment('preorder');setQuantity(1);setDetailMsg('');}}/>}</View>{fulfillment==='preorder'&&<Text style={s.muted}>Estimated pre-order lead time: {chosen.preorder_delivery_days||'—'} days.</Text>}<Text style={s.label}>Quantity</Text>{counter(quantity,()=>{setQuantity(n=>Math.max(1,n-1));setDetailMsg('');},()=>{setQuantity(n=>n+1);setDetailMsg('');},quantity<available(chosen,fulfillment,cart.find(l=>l.id===cartKey(chosen.id,fulfillment))?.quantity||0),quantity>1)}</>}
- <Action label={'Add to cart · '+CASH(detail.price_cents*quantity)} icon="cart-outline" disabled={!chosen||!catalogReady||!hydrated||quantity>available(chosen,fulfillment,cart.find(l=>l.id===cartKey(chosen?.id,fulfillment))?.quantity||0)} onPress={addToCart}/>
+ {chosen&&<><Text style={s.label}>Availability</Text><View style={s.chips}>{chosen.stock>0&&<Chip label="In stock" active={fulfillment==='stock'} onPress={()=>{setFulfillment('stock');setQuantity(1);setDetailMsg('');}}/>}{chosen.allow_preorder&&<Chip label="Pre-order" active={fulfillment==='preorder'} onPress={()=>{setFulfillment('preorder');setQuantity(1);setDetailMsg('');}}/>}</View>{fulfillment==='preorder'&&<Text style={s.muted}>Estimated pre-order lead time: {chosen.preorder_delivery_days||'—'} days.</Text>}<Text style={s.label}>Quantity</Text>{counter(quantity,()=>{setQuantity(n=>Math.max(1,n-1));setDetailMsg('');},()=>{setQuantity(n=>n+1);setDetailMsg('');},quantity<available(chosen,fulfillment),quantity>1)}</>}
+ <View style={s.sectionRow}><Text style={s.label}>Item subtotal</Text><Text style={s.detailPrice}>{CASH(detail.price_cents*quantity)}</Text></View>
+ <View style={{flexDirection:'row',gap:10}}><View style={{flex:1,minWidth:0}}><Action secondary label="Add to Cart" icon="cart-outline" disabled={!chosen||!catalogReady||!hydrated||quantity>available(chosen,fulfillment,cart.find(l=>l.id===cartKey(chosen?.id,fulfillment))?.quantity||0)} onPress={addToCart}/></View><View style={{flex:1,minWidth:0}}><Action label="Buy Now" icon="flash-outline" disabled={!chosen||!catalogReady||!hydrated||!authReady||busy||quantity>available(chosen,fulfillment)} onPress={buyNow}/></View></View>
  {!!detailMsg&&<Text style={[s.notice,detailMsg.startsWith('Added')&&{color:COLORS.green}]}>{detailMsg}</Text>}
  {detailMsg.startsWith('Added')&&<Action secondary label="View shopping cart" onPress={()=>navigate('bag')}/>}
  </>:<>
@@ -1084,8 +1101,8 @@ function Store(){
  {selectedRows.some(l=>!validRow(l))&&catalogReady&&<Text style={s.notice}>Review the availability of selected items before checkout.</Text>}
  {(selectedCount>100||selectedRows.length>50)&&<Text style={s.notice}>Select a maximum of 100 units across 50 item lines per order.</Text>}
  </>}</>}
- {tab==='checkout'&&(session?<CheckoutScreen key={session.user.id} session={session} cart={selectedCart} config={checkoutConfig} configBusy={configBusy} configError={configError} refreshConfig={loadCheckoutConfig} goBack={()=>navigate('bag')} goOrders={()=>navigate('account')} onPlaced={finishCheckout} onSubmitBusy={setCheckoutNavigationBusy}/>:<Empty icon="person-outline" title="Sign in to continue" description="You need your Ultra Sneakers account to review and submit an order." button="Sign in" onPress={openCheckout}/>)}
- {tab==='account'&&<><Text style={s.h1}>{heading}</Text>{!authReady?<ActivityIndicator color={COLORS.red}/>:session?<AccountCenter key={session.user.id} session={session} orders={orders} orderLoading={orderLoading} orderError={orderError} signOut={signOut} authBusy={authBusy} openSupport={()=>setSupportOpen(true)} checkoutConfig={checkoutConfig}/>:<View style={s.summary}><View style={{flexDirection:'row',alignItems:'center',gap:10}}><Icon name="shield-checkmark-outline" size={26} color={COLORS.red}/><Text style={s.h2}>{register?'Create your account':'Welcome back'}</Text></View>
+ {tab==='checkout'&&(session?<CheckoutScreen key={session.user.id} session={session} cart={checkoutCart} directPurchase={directPurchase} config={checkoutConfig} configBusy={configBusy} configError={configError} refreshConfig={loadCheckoutConfig} goBack={backFromCheckout} goOrders={()=>navigate('account')} onPlaced={finishCheckout} onSubmitBusy={setCheckoutNavigationBusy}/>:<Empty icon="person-outline" title="Sign in to continue" description="You need your Ultra Sneakers account to review and submit an order." button="Sign in" onPress={openCheckout}/>)}
+ {tab==='account'&&<><Text style={s.h1}>{heading}</Text>{directPurchase&&!session&&<View style={s.summary}><Text style={s.h2}>Continue your purchase</Text><Text style={s.muted}>{directPurchase.productName} · {directPurchase.sizeLabel?'Size '+directPurchase.sizeLabel+' · ':''}{directPurchase.quantity} item(s)</Text><Text style={s.small}>Sign in to go directly to checkout. Your shopping cart stays unchanged.</Text><Action secondary label="Back to product" onPress={backFromCheckout}/></View>}{!authReady?<ActivityIndicator color={COLORS.red}/>:session?<AccountCenter key={session.user.id} session={session} orders={orders} orderLoading={orderLoading} orderError={orderError} signOut={signOut} authBusy={authBusy} openSupport={()=>setSupportOpen(true)} checkoutConfig={checkoutConfig}/>:<View style={s.summary}><View style={{flexDirection:'row',alignItems:'center',gap:10}}><Icon name="shield-checkmark-outline" size={26} color={COLORS.red}/><Text style={s.h2}>{register?'Create your account':'Welcome back'}</Text></View>
  {!register&&<View style={{flexDirection:'row',gap:8,flexWrap:'wrap'}}><Chip label="Email & password" active={authMode==='password'} onPress={()=>switchAuth('password')} disabled={authBusy}/><Chip label="Email verification code" active={authMode==='otp'} onPress={()=>switchAuth('otp')} disabled={authBusy}/></View>}
  {authMode==='otp'&&!register?<>{otpStage?<><Text style={s.label}>Check your email</Text><Text style={s.muted}>We sent a sign-in email to {otpMail}. Enter the code or open the secure link.</Text><TextInput accessibilityLabel="Verification code" style={s.input} placeholder="Verification code" keyboardType="number-pad" autoComplete="one-time-code" value={otpCode} onChangeText={v=>setOtpCode(v.replace(/[^0-9]/g,'').slice(0,10))} maxLength={10} editable={!authBusy}/><Action label={authBusy?'Verifying…':'Verify and sign in'} icon="shield-checkmark-outline" disabled={authBusy||otpCode.length<6} onPress={verifyEmailCode}/><Action secondary label={authClock<resendAt?'Resend in '+Math.ceil((resendAt-authClock)/1000)+'s':'Resend email'} disabled={authBusy||authClock<resendAt} onPress={sendEmailCode}/><Pressable onPress={()=>{setOtpStage(false);setOtpCode('');setOtpMail('');setResendAt(0);setAuthMsg('');}} disabled={authBusy}><Text style={s.accountSwitch}>Change email</Text></Pressable></>:<><Text style={s.muted}>Sign in with a temporary verification code sent to your registered email.</Text><CheckoutField label="Email" value={email} onChange={setEmail} placeholder="Email address" keyboardType="email-address" autoCapitalize="none" autoComplete="email" disabled={authBusy}/><Action label={authBusy?'Sending…':'Send verification email'} icon="mail-outline" disabled={authBusy||!configured} onPress={sendEmailCode}/></>}</>:<><Text style={s.label}>Email</Text><TextInput style={s.input} placeholder="Email address" placeholderTextColor={COLORS.muted} autoCapitalize="none" keyboardType="email-address" autoComplete="email" value={email} onChangeText={setEmail}/><Text style={s.label}>Password</Text><TextInput style={s.input} placeholder="Password" secureTextEntry placeholderTextColor={COLORS.muted} autoCapitalize="none" autoComplete={register?'new-password':'current-password'} value={password} onChangeText={setPassword}/><Action label={authBusy?'Please wait…':register?'Create account':'Sign in'} disabled={authBusy||!configured||(register&&checkoutConfig?.customer_registration_enabled!==true)} onPress={authenticate}/></>}
  {(register||checkoutConfig?.customer_registration_enabled===true)?<Pressable disabled={authBusy} onPress={()=>{switchAuth('password');setRegister(!register);}}><Text style={s.accountSwitch}>{register?'Already a member? Sign in':'New here? Create an account'}</Text></Pressable>:<Text style={s.small}>{configBusy?'Loading registration settings…':'New account registration is currently unavailable.'}</Text>}</View>}{!!authMsg&&<Text style={s.notice}>{authMsg}</Text>}</>}
