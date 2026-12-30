@@ -22,6 +22,39 @@ const emptyForm = {
   ends_at: ''
 };
 
+const STORE_ORIGIN='https://ultra-sneakers.pages.dev';
+const productLink=id=>STORE_ORIGIN+'/?product='+encodeURIComponent(id);
+function destinationId(url){
+  try{const u=new URL(url||'',STORE_ORIGIN);const id=u.searchParams.get('product')||'';return u.origin===STORE_ORIGIN&&u.pathname==='/'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id)?id.toLowerCase():'';}catch{return '';}
+}
+const priceLabel=n=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(Number(n||0)/100);
+function ProductDestination({value,onChange,products,loading,error,onReload}){
+  const [search,setSearch]=useState('');
+  const id=destinationId(value);
+  const selected=products.find(p=>p.id===id);
+  const filtered=products.filter(p=>p.id===id||[p.name,p.brand,p.model].filter(Boolean).join(' ').toLowerCase().includes(search.trim().toLowerCase()));
+  return <div style={{padding:14,border:'1px solid rgba(211,233,255,.23)',borderRadius:14,marginTop:14,background:'rgba(184,213,250,.07)'}}>
+    <h3 style={{margin:'0 0 6px'}}>Advertisement destination</h3>
+    <p style={{margin:'0 0 8px',fontSize:13,color:'#bac9dd'}}>Choose an advertised product to open its product page directly when a customer taps the ad.</p>
+    <label>Search products<input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search name, brand or model"/></label>
+    <label>Linked product<select value={id} disabled={loading} onChange={e=>onChange(e.target.value?productLink(e.target.value):'')}>
+      <option value="">Custom link / general store</option>
+      {id&&!selected&&<option value={id}>Previously linked product (not currently available)</option>}
+      {filtered.map(p=><option key={p.id} value={p.id}>{[p.name,p.brand,p.model].filter(Boolean).join(' · ')} — {priceLabel(p.price_cents)}</option>)}
+    </select></label>
+    {loading&&<p role="status">Loading published products…</p>}
+    {error&&<p role="alert">{error}</p>}
+    <button type="button" onClick={onReload} disabled={loading} style={{padding:'9px 13px'}}>Refresh products</button>
+    {selected&&<div style={{display:'flex',alignItems:'center',gap:12,marginTop:12}}>
+      {selected.image_urls?.[0]&&<img src={selected.image_urls[0]} alt="" style={{width:68,height:68,objectFit:'contain',borderRadius:9,background:'#e8edf6'}}/>}
+      <div style={{flex:1,minWidth:0}}><strong>{selected.name}</strong><p style={{margin:'5px 0',color:'#bac9dd'}}>{priceLabel(selected.price_cents)} · Published product</p><a href={productLink(selected.id)} target="_blank" rel="noreferrer">Open product preview</a></div>
+    </div>}
+    {id&&!selected&&!loading&&!error&&<p role="alert">This product is not currently published. Choose an available product before saving.</p>}
+    <label>{id?'Product link (generated automatically)':'Destination link (optional)'}<input value={value} readOnly={!!id} placeholder="https://... or /?q=..." onChange={e=>onChange(e.target.value)}/></label>
+    {id&&<button type="button" onClick={()=>onChange('')} style={{padding:'9px 13px'}}>Remove product link</button>}
+  </div>;
+}
+
 function localDate(value) {
   if (!value) return '';
   const date = new Date(value);
@@ -36,11 +69,32 @@ export default function AdvertisementsPage() {
   const [authorized, setAuthorized] = useState(false);
   const [loading, setLoading] = useState(true);
   const [items, setItems] = useState([]);
+  const [products,setProducts]=useState([]),[productLoading,setProductLoading]=useState(true),[productError,setProductError]=useState('');
   const [form, setForm] = useState({ ...emptyForm });
   const [editing, setEditing] = useState(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+
+  async function loadProducts(){
+    setProductLoading(true);setProductError('');
+    try{
+      const rows=[];
+      for(let i=0;;i+=500){
+        const {data,error}=await supabase.from('products').select('id,name,brand,model,price_cents,image_urls').eq('active',true).order('name').order('id').range(i,i+499);
+        if(error)throw error;rows.push(...(data||[]));if((data||[]).length<500)break;
+      }
+      setProducts(rows);
+    }catch(err){setProducts([]);setProductError(err.message||'Unable to load products');}
+    finally{setProductLoading(false);}
+  }
+  async function verifyProductDestination(link){
+    const id=destinationId(link);if(!id){try{const u=new URL(link||'',STORE_ORIGIN);if(u.origin===STORE_ORIGIN&&u.pathname==='/'&&u.searchParams.has('product'))throw new Error('Invalid product link. Choose a published product from the list.');}catch(err){if(err.message.startsWith('Invalid product link'))throw err;}return;}
+    const {data,error}=await supabase.from('products').select('id').eq('id',id).eq('active',true).maybeSingle();
+    if(error)throw error;
+    if(!data)throw new Error('The linked product is no longer published. Select another product.');
+  }
+  const productDestinationProps={products,loading:productLoading,error:productError,onReload:loadProducts};
 
   async function loadItems() {
     const { data, error } = await supabase
@@ -82,7 +136,7 @@ export default function AdvertisementsPage() {
         if (!mounted) return;
 
         setAuthorized(true);
-        await loadItems();
+        await Promise.all([loadItems(),loadProducts()]);
 
       } catch (err) {
         if (mounted) setError(err.message);
@@ -98,6 +152,7 @@ export default function AdvertisementsPage() {
         if (event === 'SIGNED_OUT') {
           setAuthorized(false);
           setItems([]);
+          setProducts([]);
         }
       });
 
@@ -119,7 +174,7 @@ export default function AdvertisementsPage() {
     const link=hero.button_url.trim();
     if(link&&!/^https?:\/\//i.test(link)&&!(link.startsWith('/')&&!link.startsWith('//')&&!link.includes('\\'))){setError('Use an HTTPS or internal store link.');return;}
     setHeroBusy(true);
-    try{const payload={title:hero.title.trim(),description:JSON.stringify({subtitle:hero.subtitle,color:hero.color}),media_type:'image',media_url:hero.media_url,button_text:hero.button_text,button_url:link||null,active:true,sort_order:2147483000,starts_at:null,ends_at:null,updated_at:new Date().toISOString()};const q=hero.id?supabase.from('advertisements').update(payload).eq('id',hero.id):supabase.from('advertisements').insert(payload);const {data,error}=await q.select('id').single();if(error)throw error;setHero(h=>({...h,id:data.id}));setMessage('Homepage banner published.');}catch(err){setError(err.message);}finally{setHeroBusy(false);}
+    try{await verifyProductDestination(link);const payload={title:hero.title.trim(),description:JSON.stringify({subtitle:hero.subtitle,color:hero.color}),media_type:'image',media_url:hero.media_url,button_text:hero.button_text,button_url:link||null,active:true,sort_order:2147483000,starts_at:null,ends_at:null,updated_at:new Date().toISOString()};const q=hero.id?supabase.from('advertisements').update(payload).eq('id',hero.id):supabase.from('advertisements').insert(payload);const {data,error}=await q.select('id').single();if(error)throw error;setHero(h=>({...h,id:data.id}));setMessage('Homepage banner published.');}catch(err){setError(err.message);}finally{setHeroBusy(false);}
   }
   function change(name, value) {
     setForm(previous => ({
@@ -241,6 +296,7 @@ export default function AdvertisementsPage() {
     setBusy(true);
 
     try {
+      await verifyProductDestination(link);
       const payload = {
         title: form.title.trim(),
         description: form.description,
@@ -318,6 +374,7 @@ export default function AdvertisementsPage() {
     setMessage('');
 
     try {
+      if(!item.active)await verifyProductDestination(item.button_url);
       const { error } = await supabase
         .from('advertisements')
         .update({
@@ -429,7 +486,8 @@ export default function AdvertisementsPage() {
         <h2>Homepage Banner</h2>
         <p>Customize the main store banner independently of promotions.</p>
         <fieldset disabled={heroBusy}>
-        {[['subtitle','Subtitle'],['title','Main title'],['button_text','Button text'],['button_url','Destination URL']].map(([key,label])=><label key={key}>{label}<input value={hero[key]} onChange={e=>setHero(h=>({...h,[key]:e.target.value}))}/></label>)}
+        {[['subtitle','Subtitle'],['title','Main title'],['button_text','Button text']].map(([key,label])=><label key={key}>{label}<input value={hero[key]} onChange={e=>setHero(h=>({...h,[key]:e.target.value}))}/></label>)}
+        <ProductDestination value={hero.button_url} onChange={v=>setHero(h=>({...h,button_url:v}))} {...productDestinationProps}/>
         <label>Background color</label>
         <div style={{display:'flex',gap:10,flexWrap:'wrap'}}>{['#ffe7eb','#dbeafe','#dcfce7','#ffffff','#fef3c7'].map(color=><button key={color} type="button" aria-label={color} aria-pressed={hero.color===color} onClick={()=>setHero(h=>({...h,color}))} style={{width:36,height:36,borderRadius:18,background:color,border:hero.color===color?'3px solid #ff365e':'1px solid #777'}}/>)}</div>
         <label className="ads-upload">Upload Banner Image<input type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={uploadHero}/></label>
@@ -536,14 +594,7 @@ export default function AdvertisementsPage() {
             }
           />
 
-          <label>Destination link</label>
-          <input
-            value={form.button_url}
-            placeholder="https://..."
-            onChange={e =>
-              change('button_url', e.target.value)
-            }
-          />
+          <ProductDestination value={form.button_url} onChange={v=>change('button_url',v)} {...productDestinationProps}/>
 
           <div className="ads-grid">
             <div>
@@ -660,6 +711,7 @@ export default function AdvertisementsPage() {
                 <h3>{item.title || 'Advertisement'}</h3>
 
                 <p>{item.description}</p>
+                {destinationId(item.button_url)&&<p><strong>Linked product:</strong> {products.find(p=>p.id===destinationId(item.button_url))?.name||'Unavailable product'} · <a href={productLink(destinationId(item.button_url))} target="_blank" rel="noreferrer">Open</a></p>}
 
                 <small>
                   {item.media_type.toUpperCase()}
