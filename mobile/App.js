@@ -526,7 +526,7 @@ function CheckoutScreen({session,cart,config,configBusy,configError,refreshConfi
  </View>;
 }
 
-function StoreAdvertisements(){
+function StoreAdvertisements({onNavigate}){
  const [items,setItems]=useState([]),[index,setIndex]=useState(0);
  const {width}=useWindowDimensions();
  useEffect(()=>{setIndex(i=>items.length?i%items.length:0);if(items.length<2)return;const timer=setInterval(()=>setIndex(i=>(i+1)%items.length),10000);return()=>clearInterval(timer);},[items.length]);
@@ -546,6 +546,7 @@ function StoreAdvertisements(){
  },[]);
  function open(url){
   if(typeof url!=='string')return;
+  if(onNavigate){onNavigate(url);return;}
   if(/^https?:\/\//i.test(url))Linking.openURL(url).catch(()=>{});
   else if(url.startsWith('/')&&!url.startsWith('//')&&!url.includes('\\')){
    if(Platform.OS==='web'&&typeof window!=='undefined')window.location.assign(url);
@@ -555,16 +556,18 @@ function StoreAdvertisements(){
  if(!items.length)return null;
  const ad=items[index%items.length],small=width<420,accent='#70dca0';
  const mediaStyle={width:'100%',aspectRatio:1,borderRadius:14,backgroundColor:'#080a0b'};
+ const video=Platform.OS==='web'&&ad.media_type==='video'?React.createElement('video',{key:ad.id,src:ad.media_url,autoPlay:true,muted:true,loop:true,playsInline:true,controls:!ad.button_url,style:{width:'100%',aspectRatio:'1 / 1',display:'block',objectFit:'contain',backgroundColor:'#080a0b',pointerEvents:ad.button_url?'none':'auto'}}):null;
  return <View style={{...crystalSurface,marginBottom:12,borderRadius:20,padding:small?14:20,overflow:'hidden'}}>
  <View style={{flexDirection:'row',alignItems:'center',gap:small?10:16}}>
  <View style={{flex:1.15,minWidth:0,gap:8}}>
+ <Pressable accessibilityRole={ad.button_url?'link':undefined} accessibilityLabel={ad.button_url?'Open '+(ad.title||'advertised product'):undefined} disabled={!ad.button_url} onPress={()=>open(ad.button_url)} style={{gap:8}}>
  <Text style={{color:accent,fontSize:small?10:13,fontWeight:'600',letterSpacing:0.6}}>{ad.ends_at?'LIMITED TIME OFFER':'SPECIAL OFFER'}</Text>
  {!!ad.title&&<Text style={{color:'#fff',fontSize:small?23:30,fontWeight:'800',lineHeight:small?27:35}}>{ad.title.toUpperCase()}</Text>}
- {!!ad.description&&<Text style={{color:accent,fontSize:small?17:22,fontWeight:'700'}}>{ad.description}</Text>}
+ {!!ad.description&&<Text style={{color:accent,fontSize:small?17:22,fontWeight:'700'}}>{ad.description}</Text>}</Pressable>
  {!!ad.button_url&&<Pressable accessibilityRole="link" onPress={()=>open(ad.button_url)} style={{backgroundColor:'#207d3b',paddingVertical:12,paddingHorizontal:8,borderRadius:10,alignItems:'center',marginTop:4}}><Text style={{color:'#fff',fontWeight:'800',fontSize:small?14:17,textAlign:'center'}}>{(ad.button_text||'Shop Now').toUpperCase()}</Text></Pressable>}
  </View>
  <View style={{flex:1,minWidth:0,borderRadius:14,overflow:'hidden'}}>
- {ad.media_type==='video'?(Platform.OS==='web'?React.createElement('video',{key:ad.id,src:ad.media_url,autoPlay:true,muted:true,loop:true,playsInline:true,controls:true,style:{width:'100%',aspectRatio:'1 / 1',display:'block',objectFit:'contain',backgroundColor:'#080a0b'}}):<Pressable onPress={()=>open(ad.media_url)} style={{padding:16}}><Text style={{color:accent,fontWeight:'700'}}>Play video</Text></Pressable>):<Pressable disabled={!ad.button_url} onPress={()=>open(ad.button_url)} accessibilityRole={ad.button_url?'link':undefined}><Image source={{uri:ad.media_url}} resizeMode="contain" style={mediaStyle}/></Pressable>}
+ {ad.media_type==='video'?(Platform.OS==='web'?(ad.button_url?<Pressable accessibilityRole="link" accessibilityLabel="Open advertised product" onPress={()=>open(ad.button_url)}>{video}</Pressable>:video):<Pressable accessibilityRole="link" onPress={()=>ad.button_url?open(ad.button_url):Linking.openURL(ad.media_url).catch(()=>{})} style={{padding:16}}><Text style={{color:accent,fontWeight:'700'}}>{ad.button_url?'View advertised product':'Play video'}</Text></Pressable>):<Pressable disabled={!ad.button_url} onPress={()=>open(ad.button_url)} accessibilityLabel={ad.button_url?'Open advertised product':undefined} accessibilityRole={ad.button_url?'link':undefined}><Image source={{uri:ad.media_url}} resizeMode="contain" style={mediaStyle}/></Pressable>}
  </View>
  </View>
  {items.length>1&&<View style={{flexDirection:'row',justifyContent:'center',gap:8,marginTop:12}}>{items.map((item,i)=><Pressable key={item.id} accessibilityRole="button" accessibilityLabel={'Advertisement '+(i+1)} onPress={()=>setIndex(i)} hitSlop={8} style={{width:8,height:8,borderRadius:4,backgroundColor:i===index%items.length?'#fff':'#666'}}/>)}</View>}
@@ -802,12 +805,25 @@ function Store(){
  const [heroBanner,setHeroBanner]=useState(null);
  useEffect(()=>{if(!db)return;let live=true;async function load(){try{const {data,error}=await db.from('advertisements').select('id,title,description,media_url,button_text,button_url').eq('active',true).eq('sort_order',2147483000).order('updated_at',{ascending:false}).limit(1);if(live&&!error)setHeroBanner(data?.[0]||null);}catch{}}load();const timer=setInterval(load,15000);return()=>{live=false;clearInterval(timer);};},[]);
  let heroConfig=null;try{if(heroBanner){const v=JSON.parse(heroBanner.description||'{}');heroConfig={subtitle:typeof v.subtitle==='string'?v.subtitle:'ULTRA COLLECTION',color:['#ffe7eb','#dbeafe','#dcfce7','#ffffff','#fef3c7'].includes(v.color)?v.color:'#ffe7eb'};}}catch{}
- function heroNavigate(url){if(url){try{const u=new URL(url,'https://ultra-sneakers.pages.dev');if(u.origin==='https://ultra-sneakers.pages.dev'&&u.pathname==='/'){clearCatalogFilters();setSearch(u.searchParams.get('q')||'');navigate('shop');return;}if(['https:','http:'].includes(u.protocol)){Linking.openURL(u.href).catch(()=>{});return;}}catch{}}clearCatalogFilters();navigate('shop');}
+ function heroNavigate(url){
+  if(url){try{
+   const u=new globalThis.URL(url,'https://ultra-sneakers.pages.dev');
+   if(u.origin==='https://ultra-sneakers.pages.dev'&&u.pathname==='/'){
+    clearCatalogFilters();navigate('shop');
+    const id=u.searchParams.get('product');
+    if(id){setRequestedProduct(id);return;}
+    setSearch(u.searchParams.get('q')||'');return;
+   }
+   if(['https:','http:'].includes(u.protocol)){Linking.openURL(u.href).catch(()=>{});return;}
+  }catch{}}
+  clearCatalogFilters();navigate('shop');
+ }
 
  const {width}=useWindowDimensions();
  const [tab,setTab]=useState('home'),[products,setProducts]=useState([]),[variants,setVariants]=useState([]),[busy,setBusy]=useState(true),[catalogReady,setCatalogReady]=useState(false),[error,setError]=useState('');
  const [search,setSearch]=useState(''),[brand,setBrand]=useState(''),[model,setModel]=useState(''),[category,setCategory]=useState('all'),[sort,setSort]=useState('featured'),[favorites,setFavorites]=useState([]),[cart,setCart]=useState([]),[hydrated,setHydrated]=useState(false);
  const [directPurchase,setDirectPurchase]=useState(null);
+ const [requestedProduct,setRequestedProduct]=useState(''),[storeLinkNotice,setStoreLinkNotice]=useState('');
  const [bagFilter,setBagFilter]=useState('all'),[quantityLine,setQuantityLine]=useState(null),[bagSummaryOpen,setBagSummaryOpen]=useState(false);
  const [selectedProduct,setSelectedProduct]=useState(null),[photo,setPhoto]=useState(0),[gender,setGender]=useState(''),[color,setColor]=useState(''),[variantId,setVariantId]=useState(''),[fulfillment,setFulfillment]=useState('stock'),[quantity,setQuantity]=useState(1),[detailMsg,setDetailMsg]=useState('');
  const [session,setSession]=useState(null),[authReady,setAuthReady]=useState(!db),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[register,setRegister]=useState(false),[authBusy,setAuthBusy]=useState(false),[authMsg,setAuthMsg]=useState('');
@@ -819,6 +835,18 @@ function Store(){
  const checkoutRedirect=useRef(false),navigationLock=useRef(false),currentUserRef=useRef(null);
  const productMap=useMemo(()=>new Map(products.map(p=>[p.id,p])),[products]);
  const variantMap=useMemo(()=>new Map(variants.map(v=>[v.id,v])),[variants]);
+ useEffect(()=>{
+  if(Platform.OS!=='web'||typeof window==='undefined')return;
+  try{const u=new globalThis.URL(window.location.href);if(u.searchParams.has('product')||u.searchParams.has('q'))heroNavigate(u.href);}catch{}
+ },[]);
+ useEffect(()=>{
+  if(!requestedProduct||busy)return;
+  if(!catalogReady){if(error)setStoreLinkNotice('Unable to load the advertised product. Refresh the collection to try again.');return;}
+  const p=productMap.get(requestedProduct);
+  setRequestedProduct('');
+  if(!p){setStoreLinkNotice('This advertised product is no longer available. Explore the current collection.');return;}
+  setStoreLinkNotice('');openProduct(p);
+ },[requestedProduct,busy,catalogReady,productMap,error]);
  const variantsByProduct=useMemo(()=>{const m=new Map();for(const v of variants){if(!m.has(v.product_id))m.set(v.product_id,[]);m.get(v.product_id).push(v);}return m;},[variants]);
  const brands=useMemo(()=>categoryOptions(['Nike','Adidas','Louis Vuitton','Alo Yoga','lululemon',...products.map(p=>p.brand).sort((a,b)=>String(a||'').localeCompare(String(b||'')))]),[products]);
  const models=useMemo(()=>brand?categoryOptions(products.filter(p=>categoryKey(p.brand)===brand).map(productModel).sort((a,b)=>a.localeCompare(b,'en',{numeric:true}))):[],[products,brand]);
@@ -935,6 +963,7 @@ function Store(){
  },[tab,session?.user?.id,directPurchase,canCheckout]);
  function navigate(next,preserveCheckoutIntent=false){
   if(navigationLock.current)return;
+  setRequestedProduct('');setStoreLinkNotice('');
   if(!preserveCheckoutIntent){checkoutRedirect.current=false;if(next!=='checkout')setDirectPurchase(null);}
   if(next==='home')clearCatalogFilters();
   setSelectedProduct(null);setTab(next);scroll.current?.scrollTo({y:0,animated:false});
@@ -1080,8 +1109,9 @@ function Store(){
  </>:<>
  {(tab==='home'||tab==='shop')&&<>
  <View style={s.search}><Icon name="search-outline" size={22} color={COLORS.muted}/><TextInput accessibilityLabel="Search sneakers" style={s.searchInput} placeholder="Search sneakers, brands..." placeholderTextColor={COLORS.muted} value={search} onChangeText={setSearch} autoCorrect={false}/>{!!search&&<Pressable onPress={()=>setSearch('')} accessibilityRole="button" accessibilityLabel="Clear search"><Icon name="close-circle" color={COLORS.muted}/></Pressable>}</View>
- {tab==='home'&&!search.trim()&&!brand&&category==='all'&&<StoreAdvertisements/>}
- {tab==='home'&&!search.trim()&&!brand&&category==='all'&&<View style={[s.hero,heroConfig&&{backgroundColor:heroConfig.color+'26'}]}><View style={s.heroCopy}><Text style={s.heroKicker}>{heroConfig?.subtitle||'ULTRA COLLECTION'}</Text><Text style={s.heroTitle}>{heroBanner?.title||'Step into\nyour style.'}</Text><Pressable accessibilityRole="button" onPress={()=>heroNavigate(heroBanner?.button_url)} style={s.heroAction}><Text style={s.heroActionText}>{heroBanner?.button_text||'Shop sneakers'}</Text><Icon name="arrow-forward-outline" color="white" size={17}/></Pressable></View>{(heroBanner?.media_url||heroProduct)&&<Pressable accessibilityRole="button" accessibilityLabel='Explore collection' onPress={()=>heroBanner?heroNavigate(heroBanner.button_url):openProduct(heroProduct)} style={s.heroImageWrap}><ProductImage uri={heroBanner?.media_url||firstImage(heroProduct)} style={s.heroPhoto}/></Pressable>}</View>}
+ {!!storeLinkNotice&&<Text accessibilityLiveRegion="polite" style={s.notice}>{storeLinkNotice}</Text>}
+ {tab==='home'&&!search.trim()&&!brand&&category==='all'&&<StoreAdvertisements onNavigate={heroNavigate}/>}
+ {tab==='home'&&!search.trim()&&!brand&&category==='all'&&<View style={[s.hero,heroConfig&&{backgroundColor:heroConfig.color+'26'}]}><View style={s.heroCopy}><Pressable disabled={!heroBanner?.button_url} accessibilityRole={heroBanner?.button_url?'link':undefined} onPress={()=>heroNavigate(heroBanner?.button_url)}><Text style={s.heroKicker}>{heroConfig?.subtitle||'ULTRA COLLECTION'}</Text><Text style={s.heroTitle}>{heroBanner?.title||'Step into\nyour style.'}</Text></Pressable><Pressable accessibilityRole="button" onPress={()=>heroNavigate(heroBanner?.button_url)} style={s.heroAction}><Text style={s.heroActionText}>{heroBanner?.button_text||'Shop sneakers'}</Text><Icon name="arrow-forward-outline" color="white" size={17}/></Pressable></View>{(heroBanner?.media_url||heroProduct)&&<Pressable accessibilityRole="button" accessibilityLabel='Explore collection' onPress={()=>heroBanner?heroNavigate(heroBanner.button_url):openProduct(heroProduct)} style={s.heroImageWrap}><ProductImage uri={heroBanner?.media_url||firstImage(heroProduct)} style={s.heroPhoto}/></Pressable>}</View>}
  <View style={s.quickCategories}>{[['all','grid-outline','All'],['men','man-outline','Men'],['women','woman-outline','Women'],['stock','flash-outline','In stock'],['preorder','time-outline','Pre-order']].map(([value,icon,label])=><Pressable key={value} accessibilityRole="button" accessibilityLabel={label==='All'?'All sneakers':label} accessibilityState={{selected:category===value}} onPress={()=>setCategory(value)} style={s.categoryButton}><View style={[s.categoryIcon,category===value&&s.categoryActive]}><Icon name={icon} size={25} color={category===value?COLORS.red:COLORS.text}/></View><Text style={[s.categoryLabel,category===value&&s.red]} numberOfLines={1}>{label}</Text></Pressable>)}</View>
  <View style={s.classification}><View style={s.filterHeading}><Icon name="pricetag-outline" size={18} color={COLORS.red}/><Text style={s.filterTitle}>Shop by brand</Text></View><View style={s.brandGrid}><BrandTile compact={width<500} label="All brands" active={!brand} onPress={()=>selectBrand('')}/>{brands.map(b=><BrandTile compact={width<500} key={b.key} brandKey={b.key} label={b.label} active={brand===b.key} onPress={()=>selectBrand(b.key)}/>)}</View>{!!brand&&models.length>0&&<><Text style={s.filterTitle}>{chosenBrand} models</Text><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.brandChips}><Chip label="All models" active={!model} onPress={()=>setModel('')}/>{models.map(m=><Chip key={m.key} label={m.label} active={model===m.key} onPress={()=>setModel(m.key)}/>)}</ScrollView></>}</View>
  <View style={s.sectionRow}><View style={{flex:1,gap:2}}><Text style={s.h2}>{chosenModel||chosenBrand||(tab==='home'?'Discover sneakers':'Shop sneakers')}</Text><Text style={s.small}>{catalog.length} {catalog.length===1?'product':'products'}</Text></View><Pressable accessibilityRole="button" accessibilityLabel={'Sort: '+(sort==='featured'?'Featured':sort==='low'?'Price low to high':'Price high to low')} onPress={()=>setSort(v=>v==='featured'?'low':v==='low'?'high':'featured')} style={s.sortButton}><Icon name="swap-vertical-outline" size={18} color={COLORS.text}/><Text style={s.sortText}>{sort==='featured'?'Sort':sort==='low'?'Price ↑':'Price ↓'}</Text></Pressable><Pressable accessibilityRole="button" accessibilityLabel="Refresh collection" disabled={busy} onPress={loadCatalog} style={s.refreshIcon}>{busy?<ActivityIndicator size="small" color={COLORS.red}/>:<Icon name="refresh-outline" size={20} color={COLORS.muted}/>}</Pressable></View>
