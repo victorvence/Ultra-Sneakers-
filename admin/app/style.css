@@ -122,3 +122,121 @@ th, td {
     overflow-x: auto;
   }
 }
+
+/* Ultra Crystal — shared admin theme, including legacy modules. */
+:root {
+  color-scheme: dark;
+  --ultra-font: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --ultra-ink: #f5f7fc;
+  --ultra-muted: #b9c6d8;
+  --ultra-glass: linear-gradient(145deg, rgba(211,231,255,.15), rgba(122,154,194,.045) 48%, rgba(101,127,160,.09));
+  --ultra-edge: rgba(211,233,255,.22);
+  --ultra-shadow: 0 12px 36px rgba(0,5,19,.29), inset 0 1px 0 rgba(255,255,255,.13);
+  --ultra-backdrop: radial-gradient(ellipse at 12% 8%, #29496d 0%, transparent 49%), radial-gradient(ellipse at 95% 48%, #472741 0%, transparent 50%), linear-gradient(145deg,#101e32,#0c1423 56%,#1a162b);
+}
+html { min-height:100%; background:#101b30; }
+html body {
+  min-height: 100vh;
+  background: var(--ultra-backdrop) fixed !important;
+  color: var(--ultra-ink) !important;
+  font-family: var(--ultra-font) !important;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+body main:not(.us-chat) {
+  background: transparent !important;
+  font-family: var(--ultra-font) !important;
+}
+main h1 { letter-spacing: -.035em; font-weight: 760; font-size: clamp(24px,3vw,36px); }
+main h2 { letter-spacing: -.02em; font-weight: 660; }
+main a { color: #adceff; }
+main label { font-weight: 550; }
+main button, main input, main select, main textarea { font-family: var(--ultra-font); }
+main button { transition: filter .15s ease, box-shadow .15s ease; }
+main button:not(:disabled):hover { filter: brightness(1.13); }
+main :is(button,input,select,textarea,a):focus-visible { outline: 2px solid #b7e0ff; outline-offset: 3px; }
+main input:not([type=checkbox]):not([type=radio]):not([type=color]):not([type=range]):not([type=file]),
+main select, main textarea {
+  background: rgba(7,19,36,.52) !important;
+  border-color: rgba(196,221,255,.28) !important;
+  border-radius: 12px;
+  color: #f5f7fc;
+}
+main input::placeholder, main textarea::placeholder { color:#a4b6cf; }
+main select option { background:#17263c; color:#f5f7fc; }
+main input[type=checkbox], main input[type=radio] { accent-color:#de446a; }
+main :is(.card,.panel,.stat,.tile,.metric,.record,.ads-card,.ads-heading,.ads-item),
+main:is(.crm,.us-settings,.ultraAnalytics) section,
+main .ads-stats > div,
+main:not(.us-chat) :is(section,article,div)[style*="border-radius"][style*="solid"] {
+  background: var(--ultra-glass) !important;
+  border: 1px solid var(--ultra-edge) !important;
+  border-radius: 19px;
+  box-shadow: var(--ultra-shadow);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  backdrop-filter: blur(18px) saturate(140%);
+}
+main .us-v2 .actions a, main.us-v2 .actions a {
+  background: rgba(212,230,255,.11); border:1px solid var(--ultra-edge);
+}
+main table :is(th,td), main .line { border-color: rgba(211,233,255,.16) !important; }
+main .login { margin-top: 7vh; }
+main > .grid > .card:has(> img) { padding:0 0 16px; overflow:hidden; }
+main > .grid > .card:has(> img) > img { display:block; width:100%; height:clamp(180px,25vw,280px) !important; border-radius:18px 18px 0 0 !important; background:rgba(217,233,255,.07) !important; }
+main > .grid > .card:has(> img) > :not(img) { margin-left:16px; margin-right:16px; }
+main > .grid > .card:has(> img) > button { width:calc(100% - 32px); }
+body .us-admin-header, body .us-admin-sidebar {
+  font-family:var(--ultra-font);
+  background:linear-gradient(145deg,rgba(51,75,109,.86),rgba(19,28,47,.9)) !important;
+  border-color:var(--ultra-edge) !important;
+  box-shadow:var(--ultra-shadow);
+  -webkit-backdrop-filter:blur(24px) saturate(150%);
+  backdrop-filter:blur(24px) saturate(150%);
+}
+body .us-admin-header { padding-top:max(12px,env(safe-area-inset-top)); }
+body .us-admin-header .us-brand-copy, body .us-sidebar-brand .us-brand-copy { letter-spacing: .02em; }
+body .us-admin-header .us-menu-toggle, body .us-admin-sidebar .us-close-menu {
+  background:rgba(224,240,255,.1); border:1px solid var(--ultra-edge); border-radius:13px;
+}
+body .us-admin-sidebar .us-nav-item { border-radius:13px; }
+body .us-admin-sidebar .us-nav-item:hover { background:rgba(213,230,255,.1); }
+body .us-admin-sidebar .us-nav-active {
+  background:linear-gradient(120deg,rgba(238,75,118,.23),rgba(172,207,255,.08));
+  border-color:rgba(255,141,173,.45); color:#ffbad0;
+}
+body .us-admin-sidebar .us-sidebar-top, body .us-admin-sidebar .us-sidebar-bottom { border-color:var(--ultra-edge); }
+/* Keep the conversation workspace crystalline without making text transparent. */
+main.us-chat { --line:rgba(208,230,255,.22); font-family:var(--ultra-font); }
+main.us-chat .us-shell {
+  background:var(--ultra-glass); border-color:var(--ultra-edge);
+  box-shadow:var(--ultra-shadow); -webkit-backdrop-filter:blur(20px); backdrop-filter:blur(20px);
+}
+main.us-chat .us-list { background:linear-gradient(150deg,rgba(155,187,231,.13),rgba(14,29,50,.30)); }
+main.us-chat .us-conversation {
+  background:radial-gradient(ellipse at 95% 0%,rgba(199,78,128,.17),transparent 58%),linear-gradient(150deg,rgba(30,56,88,.47),rgba(11,22,39,.65));
+}
+main.us-chat :is(.us-header,.us-compose) {
+  background:linear-gradient(120deg,rgba(53,80,114,.78),rgba(23,39,65,.77)); border-color:var(--ultra-edge);
+}
+main.us-chat .us-bubble {
+  background:linear-gradient(145deg,rgba(181,208,255,.20),rgba(109,145,193,.09));
+  border-color:rgba(197,219,255,.18); box-shadow:0 4px 16px #06102326;
+}
+main.us-chat .us-bubble.own {
+  background:linear-gradient(145deg,#9a3457,#70273f); border-color:rgba(255,187,209,.24);
+}
+main.us-chat .us-avatar { background:linear-gradient(135deg,#704a76,#344a71); }
+main.us-chat .us-thread[aria-current=true] { background:rgba(209,229,255,.11); }
+main.us-chat .us-icon { background:rgba(218,235,255,.09); border-color:var(--ultra-edge); }
+main.us-chat .us-send { background:linear-gradient(145deg,#f04b74,#c71243); }
+main.us-chat .us-day { background:rgba(104,136,177,.29); }
+main.us-chat .us-viewer { background:#070d18; }
+@media(max-width:700px) {
+  main.us-chat.is-open .us-conversation { background:var(--ultra-backdrop); }
+  main.us-chat .us-shell { min-height:calc(100dvh - 92px); -webkit-backdrop-filter:none; backdrop-filter:none; }
+  main.us-chat.is-open .us-shell { overflow:visible; }
+  main.us-chat .us-list { min-height:calc(100dvh - 92px); }
+  body main:not(.us-chat) { padding-inline:12px; }
+  main > .grid > .card:has(> img) > img { height:clamp(180px,60vw,320px) !important; }
+}
+@media (prefers-reduced-motion:reduce) { main button { transition:none; } }
