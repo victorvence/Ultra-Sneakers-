@@ -1,0 +1,27 @@
+name: Storefront web build
+on:
+  push:
+    branches: [pwa-web-preview, fix/customer-bell-production-preview]
+  pull_request:
+    branches: [pwa-web-preview]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - run: npm ci
+      - run: npm run build:web
+        env:
+          EXPO_PUBLIC_SUPABASE_URL: https://example.supabase.co
+          EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: build-validation-only
+      - run: test -s dist/index.html
