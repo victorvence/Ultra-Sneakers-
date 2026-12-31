@@ -1,7 +1,7 @@
 import 'react-native-url-polyfill/auto';
 import React,{useEffect,useState,useMemo,useRef} from 'react';
 import {ActivityIndicator,Alert,AppState,Image,Modal,KeyboardAvoidingView,Linking,Platform,Pressable,RefreshControl,ScrollView,StyleSheet,Text,TextInput,View,useWindowDimensions} from 'react-native';
-import {SafeAreaProvider,SafeAreaView} from 'react-native-safe-area-context';
+import {SafeAreaProvider,SafeAreaView,useSafeAreaInsets} from 'react-native-safe-area-context';
 import {StatusBar} from 'expo-status-bar';
 import {Ionicons} from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -979,6 +979,7 @@ function AccountCenter({session,orders,orderLoading,orderError,signOut,authBusy,
 }
 
 function Store(){
+ const safeInsets=useSafeAreaInsets();
  const [supportOpen,setSupportOpen]=useState(false);
  const [heroBanner,setHeroBanner]=useState(null);
  useEffect(()=>{if(!db)return;let live=true;async function load(){try{const {data,error}=await db.from('advertisements').select('id,title,description,media_url,button_text,button_url').eq('active',true).eq('sort_order',2147483000).order('updated_at',{ascending:false}).limit(1);if(live&&!error)setHeroBanner(data?.[0]||null);}catch{}}load();const timer=setInterval(load,15000);return()=>{live=false;clearInterval(timer);};},[]);
@@ -1335,7 +1336,7 @@ function Store(){
  {paymentNames.length>0&&<Text numberOfLines={1} style={s.bagPayMethods}>Payment options: {paymentNames.join(' · ')}</Text>}
  </View></View>}
  <Modal transparent visible={!!quantityRow&&!detail&&tab==='bag'} animationType="fade" onRequestClose={()=>setQuantityLine(null)}><View style={s.bagModalOverlay}><Pressable style={StyleSheet.absoluteFill} accessibilityLabel="Close quantity picker" onPress={()=>setQuantityLine(null)}/><View style={s.bagModal}><View style={s.sectionRow}><Text style={s.h2}>Select quantity</Text><Pressable accessibilityRole="button" accessibilityLabel="Close quantity picker" onPress={()=>setQuantityLine(null)} style={s.bagRemove}><Icon name="close" size={24}/></Pressable></View><Text style={s.muted}>{quantityRow?.p?.name||''}</Text><ScrollView style={{maxHeight:300}} contentContainerStyle={{gap:6,paddingVertical:4}}>{Array.from({length:quantityLimit},(_,i)=>i+1).map(n=><Pressable key={n} accessibilityRole="radio" accessibilityState={{checked:quantityRow?.quantity===n}} onPress={()=>setBagQuantity(quantityRow,n)} style={[s.bagQuantityOption,quantityRow?.quantity===n&&s.bagFilterActive]}><Text style={s.label}>{n}</Text>{quantityRow?.quantity===n&&<Icon name="checkmark-circle" color={COLORS.red}/>}</Pressable>)}</ScrollView></View></View></Modal>
- <View style={s.nav}>{[['home','home','Home'],['shop','grid','Shop'],['favorites','heart','Favorites'],['bag','cart','Cart'],['account','person','Account']].map(([value,icon,label])=><Pressable key={value} accessibilityRole="tab" accessibilityState={{selected:tab===value||(tab==='checkout'&&value==='bag')}} onPress={()=>navigate(value)} style={({pressed})=>[s.navButton,(tab===value||(tab==='checkout'&&value==='bag'))&&s.navButtonActive,pressed&&{transform:[{scale:.94}]}]}><View style={[s.navIcon, (tab===value||(tab==='checkout'&&value==='bag'))&&s.navIconActive]}><GlassNavIcon name={icon} avatar={session?.user?.user_metadata?.store_avatar}/>{value==='bag'&&count>0&&<View style={s.navBadge}><Text style={s.countBadgeText}>{count>99?'99+':count}</Text></View>}</View><Text style={[s.navLabel,(tab===value||(tab==='checkout'&&value==='bag'))&&s.red]}>{label}</Text></Pressable>)}</View>
+ <View pointerEvents="box-none" style={[s.nav,{bottom:8+safeInsets.bottom}]}>{[['home','home','Home'],['shop','grid','Shop'],['favorites','heart','Favorites'],['bag','cart','Cart'],['account','person','Account']].map(([value,icon,label])=><Pressable key={value} accessibilityRole="tab" accessibilityState={{selected:tab===value||(tab==='checkout'&&value==='bag')}} onPress={()=>navigate(value)} style={({pressed})=>[s.navButton,(tab===value||(tab==='checkout'&&value==='bag'))&&s.navButtonActive,pressed&&{transform:[{scale:.94}]}]}><View style={[s.navIcon, (tab===value||(tab==='checkout'&&value==='bag'))&&s.navIconActive]}><GlassNavIcon name={icon} avatar={session?.user?.user_metadata?.store_avatar}/>{value==='bag'&&count>0&&<View style={s.navBadge}><Text style={s.countBadgeText}>{count>99?'99+':count}</Text></View>}</View><Text style={[s.navLabel,(tab===value||(tab==='checkout'&&value==='bag'))&&s.red]}>{label}</Text></Pressable>)}</View>
  {supportOpen?<CustomerSupport key={session?.user?.id||'guest'} session={session} close={()=>setSupportOpen(false)} signIn={()=>{setSupportOpen(false);navigate('account');}}/>:tab!=='checkout'&&tab!=='bag'&&<Pressable accessibilityRole="button" accessibilityLabel="Customer support chat" onPress={()=>setSupportOpen(true)} style={{position:'absolute',right:16,bottom:80,zIndex:50,backgroundColor:COLORS.action,borderRadius:30,width:56,height:56,alignItems:'center',justifyContent:'center'}}><Icon name="chatbubble-ellipses-outline" size={27} color="white"/></Pressable>}
  </SafeAreaView>;
 }
@@ -1411,7 +1412,7 @@ const s=StyleSheet.create({
  headerBag:{width:44,height:44,backgroundColor:COLORS.bg,borderRadius:15,alignItems:'center',justifyContent:'center',position:'relative'},
  countBadge:{position:'absolute',right:0,top:1,minWidth:18,height:18,borderRadius:9,backgroundColor:COLORS.action,alignItems:'center',justifyContent:'center',paddingHorizontal:4},
  countBadgeText:{fontSize:9,fontWeight:'800',color:'white'},
- page:{width:'100%',maxWidth:1024,alignSelf:'center',paddingHorizontal:16,paddingTop:12,paddingBottom:28,gap:13},
+ page:{width:'100%',maxWidth:1024,alignSelf:'center',paddingHorizontal:16,paddingTop:12,paddingBottom:104,gap:13},
  h1:{color:COLORS.text,fontSize:26,fontWeight:'900',letterSpacing:-.7},
  h2:{color:COLORS.text,fontSize:19,fontWeight:'800',letterSpacing:-.4},
  muted:{color:COLORS.muted,fontSize:14,lineHeight:21},small:{color:COLORS.muted,fontSize:12,lineHeight:17},
@@ -1486,7 +1487,7 @@ const s=StyleSheet.create({
  summary:{...crystalSurface,borderColor:COLORS.line,borderWidth:1,borderRadius:16,backgroundColor:COLORS.card,padding:16,gap:10},
  input:{backgroundColor:COLORS.field,color:COLORS.text,borderColor:COLORS.line,borderWidth:1,borderRadius:10,padding:13,fontSize:16},
  accountSwitch:{color:COLORS.red,fontSize:14,fontWeight:'700',paddingVertical:8,textAlign:'center'},
- nav:{flexDirection:'row',backgroundColor:'transparent',width:'100%',maxWidth:1024,alignSelf:'center',marginTop:5,marginBottom:0,paddingHorizontal:5,paddingTop:5,paddingBottom:2},
+ nav:{position:'absolute',bottom:8,zIndex:20,flexDirection:'row',backgroundColor:'transparent',width:'96%',maxWidth:1024,alignSelf:'center',padding:5},
  navButton:{flex:1,alignItems:'center',gap:2,paddingVertical:5,borderRadius:23,minWidth:0},
  navButtonActive:{backgroundColor:COLORS.tint},
  navIcon:{width:47,height:36,borderRadius:18,alignItems:'center',justifyContent:'center',position:'relative'},
