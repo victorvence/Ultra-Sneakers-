@@ -156,9 +156,7 @@ export default function AdminMenu() {
       .eq('id', id);
     if (updateError) { setNotificationsError('Unable to mark notification as read'); return; }
     if (!updateError) {
-      setNotifications((items) => items.map((item) =>
-        item.id === id ? { ...item, read_at: new Date().toISOString() } : item
-      ));
+      setNotifications((items) => items.filter((item) => item.id !== id));
     }
   }
 
@@ -212,8 +210,8 @@ export default function AdminMenu() {
             <div className="us-notification-panel" role="region" aria-label="Notifications">
               <strong>Notifications</strong>
               {notificationsError && <p role="alert">{notificationsError}</p>}
-              {notifications.length === 0 && !notificationsError && <p>No notifications yet.</p>}
-              {notifications.map((item) => {
+              {notifications.filter(item => !item.read_at).length === 0 && !notificationsError && <p>No unread notifications.</p>}
+              {notifications.filter(item => !item.read_at).map((item) => {
                 const messageId = item.event_key?.match(/^message:([0-9a-f-]{36})$/i)?.[1];
                 const detail = messageDetails[messageId];
                 return (
