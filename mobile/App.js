@@ -735,14 +735,14 @@ function StoreAdvertisements({onNavigate}){
  const ad=items[index%items.length],small=width<420,accent='#70dca0';
  const mediaStyle={width:'100%',aspectRatio:1,borderRadius:14,backgroundColor:'#080a0b'};
  const video=Platform.OS==='web'&&ad.media_type==='video'?React.createElement('video',{key:ad.id,src:ad.media_url,autoPlay:true,muted:true,loop:true,playsInline:true,controls:!ad.button_url,style:{width:'100%',aspectRatio:'1 / 1',display:'block',objectFit:'contain',backgroundColor:'#080a0b',pointerEvents:ad.button_url?'none':'auto'}}):null;
- return <View style={{...crystalSurface,marginBottom:12,borderRadius:20,padding:small?14:20,overflow:'hidden'}}>
+ return <View style={{...crystalSurface,marginBottom:12,borderRadius:20,padding:small?10:16,overflow:'hidden'}}>
  <View style={{flexDirection:'row',alignItems:'center',gap:small?10:16}}>
- <View style={{flex:1.15,minWidth:0,gap:8}}>
- <Pressable accessibilityRole={ad.button_url?'link':undefined} accessibilityLabel={ad.button_url?'Open '+(ad.title||'advertised product'):undefined} disabled={!ad.button_url} onPress={()=>open(ad.button_url)} style={{gap:8}}>
+ <View style={{flex:1.15,minWidth:0,gap:5}}>
+ <Pressable accessibilityRole={ad.button_url?'link':undefined} accessibilityLabel={ad.button_url?'Open '+(ad.title||'advertised product'):undefined} disabled={!ad.button_url} onPress={()=>open(ad.button_url)} style={{gap:5}}>
  <Text style={{color:accent,fontSize:small?10:13,fontWeight:'600',letterSpacing:0.6}}>{ad.ends_at?'LIMITED TIME OFFER':'SPECIAL OFFER'}</Text>
- {!!ad.title&&<Text style={{color:'#fff',fontSize:small?23:30,fontWeight:'800',lineHeight:small?27:35}}>{ad.title.toUpperCase()}</Text>}
+ {!!ad.title&&<Text style={{color:'#fff',fontSize:small?21:28,fontWeight:'800',lineHeight:small?24:32}}>{ad.title.toUpperCase()}</Text>}
  {!!ad.description&&<Text style={{color:accent,fontSize:small?17:22,fontWeight:'700'}}>{ad.description}</Text>}</Pressable>
- {!!ad.button_url&&<Pressable accessibilityRole="link" onPress={()=>open(ad.button_url)} style={{backgroundColor:'#207d3b',paddingVertical:12,paddingHorizontal:8,borderRadius:10,alignItems:'center',marginTop:4}}><Text style={{color:'#fff',fontWeight:'800',fontSize:small?14:17,textAlign:'center'}}>{(ad.button_text||'Shop Now').toUpperCase()}</Text></Pressable>}
+ {!!ad.button_url&&<Pressable accessibilityRole="link" onPress={()=>open(ad.button_url)} style={{backgroundColor:'#207d3b',paddingVertical:9,paddingHorizontal:8,borderRadius:10,alignItems:'center',marginTop:4}}><Text style={{color:'#fff',fontWeight:'800',fontSize:small?14:17,textAlign:'center'}}>{(ad.button_text||'Shop Now').toUpperCase()}</Text></Pressable>}
  </View>
  <View style={{flex:1,minWidth:0,borderRadius:14,overflow:'hidden'}}>
  {ad.media_type==='video'?(Platform.OS==='web'?(ad.button_url?<Pressable accessibilityRole="link" accessibilityLabel="Open advertised product" onPress={()=>open(ad.button_url)}>{video}</Pressable>:video):<Pressable accessibilityRole="link" onPress={()=>ad.button_url?open(ad.button_url):Linking.openURL(ad.media_url).catch(()=>{})} style={{padding:16}}><Text style={{color:accent,fontWeight:'700'}}>{ad.button_url?'View advertised product':'Play video'}</Text></Pressable>):<Pressable disabled={!ad.button_url} onPress={()=>open(ad.button_url)} accessibilityLabel={ad.button_url?'Open advertised product':undefined} accessibilityRole={ad.button_url?'link':undefined}><Image source={{uri:ad.media_url}} resizeMode="contain" style={mediaStyle}/></Pressable>}
