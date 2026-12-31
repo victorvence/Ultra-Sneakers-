@@ -1,0 +1,1 @@
+module.exports=({config})=>({...config,scheme:'ultrasneakers',plugins:[...(config.plugins||[]),['@stripe/stripe-react-native',{enableGooglePay:true,...(process.env.EXPO_PUBLIC_STRIPE_MERCHANT_ID?{merchantIdentifier:process.env.EXPO_PUBLIC_STRIPE_MERCHANT_ID}:{})}]]});
