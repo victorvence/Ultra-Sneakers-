@@ -1,11 +1,10 @@
 'use client';
 import {useEffect,useState,useRef} from 'react';
 import {createClient} from '@supabase/supabase-js';
-import {useSearchParams} from 'next/navigation';
 const db=createClient(process.env.NEXT_PUBLIC_SUPABASE_URL,process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY);
 export default function Messages(){
- const searchParams=useSearchParams();
- const requestedCustomer=searchParams.get('customer');
+ const [requestedCustomer,setRequestedCustomer]=useState('');
+ useEffect(()=>{setRequestedCustomer(new URLSearchParams(window.location.search).get('customer') || '');},[]);
  const [uid,U]=useState(''),[threads,T]=useState([]),[selected,S]=useState(''),[messages,M]=useState([]),[body,B]=useState(''),[error,E]=useState(''),[busy,Q]=useState(false),[search,F]=useState(''),[urls,V]=useState({});
  const [viewer,showViewer]=useState(null);const [profiles,P]=useState({});
  const customerName=id=>profiles[id]?.full_name?.trim()||profiles[id]?.name?.trim()||('Customer '+String(id||'').slice(-6).toUpperCase());
