@@ -494,7 +494,7 @@ function CheckoutScreen({session,cart,config,configBusy,configError,refreshConfi
   const run=++reviewRun.current;
   setReviewBusy(true);setMessage('');setQuote(null);
   try{
-   const {data,error}=await db.rpc('preview_customer_checkout',{p_items:payload.p_items,p_coupon_code:payload.p_coupon_code});
+   const {data,error}=await db.rpc('preview_customer_checkout_with_tax',{p_items:payload.p_items,p_coupon_code:payload.p_coupon_code,p_shipping_address:payload.p_shipping_address});
    if(error)throw error;
    if(!validQuote(data))throw new Error('The store returned an invalid checkout review.');
    if(alive.current&&run===reviewRun.current)setQuote({...data,reviewPayload:{...payload,p_expected_quote_key:data.quote_key}});
@@ -684,7 +684,7 @@ function CheckoutScreen({session,cart,config,configBusy,configError,refreshConfi
    <MoneyRow label="Subtotal" value={quote.subtotal_cents} currency={quote.currency}/>
    <MoneyRow label="Shipping" value={quote.shipping_cents} currency={quote.currency}/>
    <MoneyRow label={quote.coupon_code?'Discount · '+quote.coupon_code:'Discount'} discount value={quote.discount_cents} currency={quote.currency}/>
-   <MoneyRow label="Additional tax" value={quote.tax_cents} currency={quote.currency}/>
+   <MoneyRow label="Sales Tax" value={quote.tax_cents} currency={quote.currency}/>
    <View style={s.checkoutDivider}/>
    <MoneyRow label="Total" total value={quote.total_cents} currency={quote.currency}/>
    <View style={s.checkoutDivider}/>
