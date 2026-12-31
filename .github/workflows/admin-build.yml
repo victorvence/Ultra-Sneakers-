@@ -1,7 +1,7 @@
 name: Admin build check
 on:
   push:
-    branches: [feature/support-workflow-2026]
+    branches: [main, feature/support-workflow-2026]
   pull_request:
     branches: [main]
 jobs:
