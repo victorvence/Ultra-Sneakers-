@@ -5,7 +5,7 @@ create table if not exists public.customer_message_notifications (
  customer_id uuid not null references auth.users(id) on delete cascade,
  message_id uuid not null unique references public.support_messages(id) on delete cascade,
  title text not null default 'Ultra Sneakers',
- preview text not null,
+
  read_at timestamptz,
  created_at timestamptz not null default now()
 );
@@ -21,18 +21,19 @@ create policy customer_message_notifications_mark_read on public.customer_messag
  for update to authenticated using(customer_id=(select auth.uid()))
  with check(customer_id=(select auth.uid()));
 create or replace function public.support_notify_customer_reply()
-returns trigger language plpgsql security invoker set search_path = ''
+returns trigger language plpgsql security definer set search_path = ''
 as $$
 begin
  if new.sender_id <> new.customer_id and exists (
    select 1 from public.admins a where a.user_id=new.sender_id
  ) then
-   insert into public.customer_message_notifications(customer_id,message_id,preview)
-   values(new.customer_id,new.id,left(coalesce(nullif(trim(new.body),''),'New attachment'),180))
+   insert into public.customer_message_notifications(customer_id,message_id)
+   values(new.customer_id,new.id)
    on conflict(message_id) do nothing;
  end if;
  return new;
 end; $$;
+revoke all on function public.support_notify_customer_reply() from public,anon,authenticated;
 drop trigger if exists support_notify_customer_reply_trigger on public.support_messages;
 create trigger support_notify_customer_reply_trigger
 after insert on public.support_messages for each row
