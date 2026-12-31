@@ -1487,7 +1487,7 @@ const s=StyleSheet.create({
  summary:{...crystalSurface,borderColor:COLORS.line,borderWidth:1,borderRadius:16,backgroundColor:COLORS.card,padding:16,gap:10},
  input:{backgroundColor:COLORS.field,color:COLORS.text,borderColor:COLORS.line,borderWidth:1,borderRadius:10,padding:13,fontSize:16},
  accountSwitch:{color:COLORS.red,fontSize:14,fontWeight:'700',paddingVertical:8,textAlign:'center'},
- nav:{position:'absolute',bottom:8,zIndex:20,flexDirection:'row',backgroundColor:'transparent',width:'96%',maxWidth:1024,alignSelf:'center',padding:5},
+ nav:{position:'absolute',bottom:8,zIndex:20,flexDirection:'row',backgroundColor:'rgba(47,65,92,.58)',borderWidth:1,borderColor:COLORS.line,borderRadius:29,width:'96%',maxWidth:1024,alignSelf:'center',padding:5,...(Platform.OS==='web'?{backdropFilter:'blur(5px)',WebkitBackdropFilter:'blur(5px)'}:{})},
  navButton:{flex:1,alignItems:'center',gap:2,paddingVertical:5,borderRadius:23,minWidth:0},
  navButtonActive:{backgroundColor:COLORS.tint},
  navIcon:{width:47,height:36,borderRadius:18,alignItems:'center',justifyContent:'center',position:'relative'},
