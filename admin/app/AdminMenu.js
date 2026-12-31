@@ -41,6 +41,7 @@ export default function AdminMenu() {
   const [notifications, setNotifications] = useState([]);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [notificationsError, setNotificationsError] = useState('');
+  const [messageDetails, setMessageDetails] = useState({});
 
 
   useEffect(() => {
@@ -103,18 +104,39 @@ export default function AdminMenu() {
       setNotifications([]);
       setNotificationsOpen(false);
       setNotificationsError('');
+      setMessageDetails({});
       return;
     }
     let active = true;
     async function refreshNotifications() {
       const { data, error: loadError } = await supabase
         .from('store_notifications')
-        .select('id,title,body,created_at,read_at')
+        .select('id,event_key,title,body,created_at,read_at')
         .order('created_at', { ascending: false })
         .limit(30);
       if (!active) return;
       if (loadError) setNotificationsError('Unable to load notifications');
-      else { setNotifications(data || []); setNotificationsError(''); }
+      else {
+        setNotifications(data || []);
+        setNotificationsError('');
+        const ids = [...new Set((data || []).map(n => n.event_key?.match(/^message:([0-9a-f-]{36})$/i)?.[1]).filter(Boolean))];
+        if (!ids.length) return;
+        const { data: messages, error: messagesError } = await supabase.from('support_messages')
+          .select('id,customer_id,body,attachment_type').in('id', ids);
+        if (!active || messagesError || !messages?.length) return;
+        const customerIds = [...new Set(messages.map(message => message.customer_id))];
+        const { data: profiles } = await supabase.from('customer_profiles')
+          .select('auth_user_id,full_name,email,phone').in('auth_user_id', customerIds);
+        if (!active) return;
+        const people = Object.fromEntries((profiles || []).map(profile => [profile.auth_user_id, profile]));
+        setMessageDetails(Object.fromEntries(messages.map(message => [message.id, {
+          customerId: message.customer_id,
+          name: people[message.customer_id]?.full_name || 'Customer',
+          email: people[message.customer_id]?.email || '',
+          phone: people[message.customer_id]?.phone || '',
+          preview: message.body?.trim() || (message.attachment_type ? 'Sent ' + message.attachment_type : 'New message')
+        }])));
+      }
     }
     refreshNotifications();
     const timer = setInterval(refreshNotifications, 15000);
@@ -191,14 +213,20 @@ export default function AdminMenu() {
               <strong>Notifications</strong>
               {notificationsError && <p role="alert">{notificationsError}</p>}
               {notifications.length === 0 && !notificationsError && <p>No notifications yet.</p>}
-              {notifications.map((item) => (
+              {notifications.map((item) => {
+                const messageId = item.event_key?.match(/^message:([0-9a-f-]{36})$/i)?.[1];
+                const detail = messageDetails[messageId];
+                return (
                 <div key={item.id} className={'us-notification-item ' + (!item.read_at ? 'us-notification-unread' : '')}>
-                  <strong>{item.title || 'New message'}</strong>
-                  <p>{item.body || ''}</p>
+                  <strong>{detail?.name || item.title || 'New message'}</strong>
+                  {detail?.email && <small>{detail.email}</small>}
+                  {detail?.phone && <small>{detail.phone}</small>}
+                  <p>{detail?.preview || item.body || ''}</p>
+                  {detail?.customerId && <Link href={'/messages?customer=' + encodeURIComponent(detail.customerId)} onClick={() => setNotificationsOpen(false)}>Open conversation</Link>}
                   <small>{new Date(item.created_at).toLocaleString()}</small>
                   {!item.read_at && <button type="button" onClick={() => markNotificationRead(item.id)}>Mark as read</button>}
                 </div>
-              ))}
+              );})}
             </div>
           )}
         </div>
