@@ -1487,7 +1487,7 @@ const s=StyleSheet.create({
  summary:{...crystalSurface,borderColor:COLORS.line,borderWidth:1,borderRadius:16,backgroundColor:COLORS.card,padding:16,gap:10},
  input:{backgroundColor:COLORS.field,color:COLORS.text,borderColor:COLORS.line,borderWidth:1,borderRadius:10,padding:13,fontSize:16},
  accountSwitch:{color:COLORS.red,fontSize:14,fontWeight:'700',paddingVertical:8,textAlign:'center'},
- nav:{position:'absolute',bottom:8,zIndex:20,flexDirection:'row',backgroundColor:'rgba(220,230,245,.16)',borderWidth:1,borderColor:'rgba(255,255,255,.34)',borderRadius:29,width:'96%',maxWidth:1024,alignSelf:'center',padding:5,...(Platform.OS==='web'?{backdropFilter:'blur(12px) saturate(150%)',WebkitBackdropFilter:'blur(12px) saturate(150%)',boxShadow:'inset 0 1px 2px rgba(255,255,255,.35), inset 0 -1px 2px rgba(255,255,255,.18), 0 4px 16px rgba(0,0,0,.15)'}:{})},
+ nav:{position:'absolute',bottom:8,zIndex:20,flexDirection:'row',backgroundColor:'rgba(220,230,245,.11)',borderWidth:1,borderColor:'rgba(255,255,255,.34)',borderRadius:29,width:'96%',maxWidth:1024,alignSelf:'center',padding:5,...(Platform.OS==='web'?{backdropFilter:'blur(6px) saturate(150%)',WebkitBackdropFilter:'blur(6px) saturate(150%)',boxShadow:'inset 0 1px 2px rgba(255,255,255,.35), inset 0 -1px 2px rgba(255,255,255,.18), 0 4px 16px rgba(0,0,0,.15)'}:{})},
  navButton:{flex:1,alignItems:'center',gap:2,paddingVertical:5,borderRadius:23,minWidth:0},
  navButtonActive:{backgroundColor:COLORS.tint},
  navIcon:{width:47,height:36,borderRadius:18,alignItems:'center',justifyContent:'center',position:'relative'},
