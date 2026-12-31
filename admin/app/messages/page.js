@@ -3,6 +3,8 @@ import {useEffect,useState,useRef} from 'react';
 import {createClient} from '@supabase/supabase-js';
 const db=createClient(process.env.NEXT_PUBLIC_SUPABASE_URL,process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY);
 export default function Messages(){
+ const [requestedCustomer,setRequestedCustomer]=useState('');
+ useEffect(()=>{setRequestedCustomer(new URLSearchParams(window.location.search).get('customer') || '');},[]);
  const [uid,U]=useState(''),[threads,T]=useState([]),[selected,S]=useState(''),[messages,M]=useState([]),[body,B]=useState(''),[error,E]=useState(''),[busy,Q]=useState(false),[search,F]=useState(''),[urls,V]=useState({});
  const [viewer,showViewer]=useState(null);const [profiles,P]=useState({});
  const customerName=id=>profiles[id]?.full_name?.trim()||profiles[id]?.name?.trim()||('Customer '+String(id||'').slice(-6).toUpperCase());
@@ -21,6 +23,7 @@ export default function Messages(){
  const history=useRef(null),fileInput=useRef(null),keepBottom=useRef(true);
  const lastMessage=messages[messages.length-1]?.id;
  useEffect(()=>{if(keepBottom.current&&history.current)history.current.scrollTop=history.current.scrollHeight;},[selected,lastMessage]);
+ useEffect(()=>{if(!uid||!requestedCustomer||!threads.some(t=>t.customer_id===requestedCustomer))return;keepBottom.current=true;S(requestedCustomer);E('');},[uid,requestedCustomer,threads]);
  const openThread=id=>{keepBottom.current=true;S(id);E('');};
  const closeThread=()=>{S('');E('');};
  const avatar=id=><span className="us-avatar"><span>{customerName(id).slice(0,2).toUpperCase()}</span>{customerPhoto(id)&&<img key={customerPhoto(id)} alt="" src={customerPhoto(id)} onError={e=>e.currentTarget.style.display='none'}/>}</span>;

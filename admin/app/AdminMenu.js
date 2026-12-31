@@ -38,6 +38,11 @@ export default function AdminMenu() {
   const [authorized, setAuthorized] = useState(false);
   const [email, setEmail] = useState('');
   const [error, setError] = useState('');
+  const [notifications, setNotifications] = useState([]);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [notificationsError, setNotificationsError] = useState('');
+  const [messageDetails, setMessageDetails] = useState({});
+
 
   useEffect(() => {
     let mounted = true;
@@ -94,6 +99,69 @@ export default function AdminMenu() {
     modules.filter(item => item.ready).forEach(item => router.prefetch(item.path));
   }, [authorized, open, router]);
 
+  useEffect(() => {
+    if (!authorized) {
+      setNotifications([]);
+      setNotificationsOpen(false);
+      setNotificationsError('');
+      setMessageDetails({});
+      return;
+    }
+    let active = true;
+    async function refreshNotifications() {
+      const { data, error: loadError } = await supabase
+        .from('store_notifications')
+        .select('id,event_key,title,body,created_at,read_at')
+        .order('created_at', { ascending: false })
+        .limit(30);
+      if (!active) return;
+      if (loadError) setNotificationsError('Unable to load notifications');
+      else {
+        setNotifications(data || []);
+        setNotificationsError('');
+        const ids = [...new Set((data || []).map(n => n.event_key?.match(/^message:([0-9a-f-]{36})$/i)?.[1]).filter(Boolean))];
+        if (!ids.length) return;
+        const { data: messages, error: messagesError } = await supabase.from('support_messages')
+          .select('id,customer_id,body,attachment_type').in('id', ids);
+        if (!active || messagesError || !messages?.length) return;
+        const customerIds = [...new Set(messages.map(message => message.customer_id))];
+        const { data: profiles } = await supabase.from('customer_profiles')
+          .select('auth_user_id,full_name,email,phone').in('auth_user_id', customerIds);
+        if (!active) return;
+        const people = Object.fromEntries((profiles || []).map(profile => [profile.auth_user_id, profile]));
+        setMessageDetails(Object.fromEntries(messages.map(message => [message.id, {
+          customerId: message.customer_id,
+          name: people[message.customer_id]?.full_name || 'Customer',
+          email: people[message.customer_id]?.email || '',
+          phone: people[message.customer_id]?.phone || '',
+          preview: message.body?.trim() || (message.attachment_type ? 'Sent ' + message.attachment_type : 'New message')
+        }])));
+      }
+    }
+    refreshNotifications();
+    const timer = setInterval(refreshNotifications, 15000);
+    const onFocus = () => refreshNotifications();
+    window.addEventListener('focus', onFocus);
+    return () => {
+      active = false;
+      clearInterval(timer);
+      window.removeEventListener('focus', onFocus);
+    };
+  }, [authorized]);
+
+  async function markNotificationRead(id) {
+    const { error: updateError } = await supabase
+      .from('store_notifications')
+      .update({ read_at: new Date().toISOString() })
+      .eq('id', id);
+    if (updateError) { setNotificationsError('Unable to mark notification as read'); return; }
+    if (!updateError) {
+      setNotifications((items) => items.filter((item) => item.id !== id));
+    }
+  }
+
+  const unreadCount = notifications.filter((item) => !item.read_at).length;
+
   async function logout() {
     setError('');
 
@@ -131,6 +199,35 @@ export default function AdminMenu() {
           </div>
         </div>
 
+        <div className="us-notification-area">
+          <button type="button" className="us-notification-bell"
+            aria-label={unreadCount + ' unread notifications'}
+            aria-expanded={notificationsOpen}
+            onClick={() => setNotificationsOpen((value) => !value)}>
+            🔔{unreadCount > 0 && <span className="us-notification-count">{unreadCount > 99 ? '99+' : unreadCount}</span>}
+          </button>
+          {notificationsOpen && (
+            <div className="us-notification-panel" role="region" aria-label="Notifications">
+              <strong>Notifications</strong>
+              {notificationsError && <p role="alert">{notificationsError}</p>}
+              {notifications.filter(item => !item.read_at).length === 0 && !notificationsError && <p>No unread notifications.</p>}
+              {notifications.filter(item => !item.read_at).map((item) => {
+                const messageId = item.event_key?.match(/^message:([0-9a-f-]{36})$/i)?.[1];
+                const detail = messageDetails[messageId];
+                return (
+                <div key={item.id} className={'us-notification-item ' + (!item.read_at ? 'us-notification-unread' : '')}>
+                  <strong>{detail?.name || item.title || 'New message'}</strong>
+                  {detail?.email && <small>{detail.email}</small>}
+                  {detail?.phone && <small>{detail.phone}</small>}
+                  <p>{detail?.preview || item.body || ''}</p>
+                  {detail?.customerId && <Link href={'/messages?customer=' + encodeURIComponent(detail.customerId)} onClick={() => setNotificationsOpen(false)}>Open conversation</Link>}
+                  <small>{new Date(item.created_at).toLocaleString()}</small>
+                  {!item.read_at && <button type="button" onClick={() => markNotificationRead(item.id)}>Mark as read</button>}
+                </div>
+              );})}
+            </div>
+          )}
+        </div>
         <div className="us-admin-indicator">
           <i /> ADMIN
         </div>
@@ -273,6 +370,16 @@ export default function AdminMenu() {
           font-family: Arial, sans-serif;
         }
 
+        .us-notification-area { position: relative; flex-shrink: 0; }
+        .us-notification-bell { position: relative; background: #242429; border: 1px solid #38383e; border-radius: 10px; color: white; min-width: 44px; height: 44px; cursor: pointer; font-size: 19px; }
+        .us-notification-count { position: absolute; top: -6px; right: -6px; background: #ef2348; color: white; border-radius: 20px; min-width: 19px; padding: 2px 4px; font: bold 11px Arial,sans-serif; }
+        .us-notification-panel { position: absolute; right: 0; top: 50px; width: min(340px, 90vw); max-height: 65vh; overflow-y: auto; background: #17171c; border: 1px solid #38383e; border-radius: 12px; padding: 14px; z-index: 1100; box-shadow: 0 12px 30px #0008; }
+        .us-notification-panel > strong { display: block; margin-bottom: 12px; }
+        .us-notification-item { padding: 10px 0; border-top: 1px solid #38383e; font-size: 12px; overflow-wrap: anywhere; }
+        .us-notification-item p { margin: 5px 0; color: #ccc; }
+        .us-notification-item small { display: block; color: #999; }
+        .us-notification-item button { margin-top: 8px; border: 1px solid #ef2348; border-radius: 7px; background: transparent; color: #ff6a86; padding: 5px 8px; cursor: pointer; }
+        .us-notification-unread { border-left: 3px solid #ef2348; padding-left: 8px; }
         .us-menu-toggle {
           background: #242429;
           color: white;
