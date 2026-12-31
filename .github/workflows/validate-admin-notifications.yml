@@ -1,0 +1,26 @@
+name: Validate admin notification panel
+on:
+  push:
+    branches:
+      - fix/admin-notification-bell
+  pull_request:
+    branches:
+      - pwa-web-preview
+jobs:
+  admin-build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: admin
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: admin/package-lock.json
+      - run: npm ci
+      - run: npm run build
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: https://aaxuuvogdxlqpjuumqgr.supabase.co
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_placeholder_for_build
