@@ -303,7 +303,7 @@ function CheckoutScreen({session,cart,config,configBusy,configError,refreshConfi
  const [pending,setPending]=useState(null);
  const [retryReady,setRetryReady]=useState(false);
  const [retryError,setRetryError]=useState('');
- const alive=useRef(true),reviewLock=useRef(false),submitLock=useRef(false),reviewRun=useRef(0);
+ const alive=useRef(true),reviewLock=useRef(false),submitLock=useRef(false),reviewRun=useRef(0),autoReviewKey=useRef(null);
  const methods=Array.isArray(config?.payment_methods)?config.payment_methods.filter(m=>typeof m?.code==='string'&&typeof m?.name==='string'):[];
  const selectedMethod=methods.find(m=>m.code===method);
  const items=useMemo(()=>checkoutItems(cart),[cart]);
@@ -334,15 +334,15 @@ function CheckoutScreen({session,cart,config,configBusy,configError,refreshConfi
  },[retryKey]);
 
  useEffect(()=>{
-  if(!method&&!pending&&retryReady&&methods.length===1)setMethod(methods[0].code);
- },[config,method,pending,retryReady]);
+  if(!method&&!pending&&retryReady){const first=methods.find(m=>stripeMethod(m.code)&&stripeAvailable===true)||(stripeAvailable===false?methods.find(m=>!stripeMethod(m.code)):null);if(first)setMethod(first.code);}
+ },[config,method,pending,retryReady,stripeAvailable]);
 
  useEffect(()=>{
-  setQuote(null);
+  autoReviewKey.current=null;setQuote(null);
   reviewRun.current++;
  },[currentCartKey]);
 
- function invalidate(){setQuote(null);setMessage('');reviewRun.current++;}
+ function invalidate(){autoReviewKey.current=null;setQuote(null);setMessage('');reviewRun.current++;}
  function edit(key,value){
   if(formDisabled)return;
   setForm(old=>({...old,[key]:value}));if(ADDRESS_KEYS.includes(key))setAddressConfirmed(false);invalidate();
@@ -393,6 +393,16 @@ function CheckoutScreen({session,cart,config,configBusy,configError,refreshConfi
   }catch(e){if(alive.current&&run===reviewRun.current)setMessage(checkoutError(e));}
   finally{reviewLock.current=false;if(alive.current)setReviewBusy(false);}
  }
+ // Automatically calculate the final payable amount as delivery, coupon or method changes.
+ useEffect(()=>{
+  if(receipt||pending||!retryReady||!config?.checkout_enabled||configBusy||config.maintenance_mode||formDisabled||quote)return;
+  let payload;
+  try{payload=detailsPayload(null);}catch{return;}
+  const key=JSON.stringify(payload);
+  if(autoReviewKey.current===key)return;
+  const timer=setTimeout(()=>{if(!alive.current||reviewLock.current||submitLock.current)return;autoReviewKey.current=key;review();},450);
+  return()=>clearTimeout(timer);
+ },[receipt,pending,retryReady,config,configBusy,formDisabled,quote,method,stripeAvailable,form,addressConfirmed,coupon,currentCartKey]);
  async function submit(retry=false){
   if(submitLock.current||reviewLock.current||!db||!retryReady||!uid||receipt)return;
   if(!retry&&(!quote||!config?.checkout_enabled||config.maintenance_mode||configBusy||pending))return;
@@ -442,11 +452,20 @@ function CheckoutScreen({session,cart,config,configBusy,configError,refreshConfi
    setReceipt(response.data);setReceiptCurrency(attempt.currency||config?.currency||'USD');
    setQuote(null);
    // Never clear the cart until the server returns an actual LIVE order owned by this account.
-   const bagSaved=await onPlaced(uid);
-   if(bagSaved){
-    await AsyncStorage.removeItem(retryKey);
-    if(alive.current)setPending(null);
-   }else if(alive.current)setMessage('Your order was placed. If the cart reappears after restarting, check My Orders before purchasing again.');
+   try{
+    const bagSaved=await onPlaced(uid);
+    if(bagSaved){
+     await AsyncStorage.removeItem(retryKey);
+     if(alive.current)setPending(null);
+    }else if(alive.current)setMessage('Your order was placed. If the cart reappears after restarting, check My Orders before purchasing again.');
+   }catch(e){
+    if(alive.current)setMessage('Your order is saved. Check My Orders before starting another purchase.');
+   }
+   // Continue directly to Stripe, using the server-created order and its approved total.
+   if(alive.current&&stripeMethod(response.data.payment_method||attempt.method)&&response.data.payment_status==='unpaid'){
+    try{await openStripeCheckout(response.data.id);}
+    catch(e){if(alive.current)setMessage(checkoutError(e)+' Retry payment for this same order below.');}
+   }
   }catch(e){
    if(alive.current){
     if(attempt)setPending(attempt);
@@ -473,17 +492,20 @@ function CheckoutScreen({session,cart,config,configBusy,configError,refreshConfi
    {text:'Discard retry ID',style:'destructive',onPress:discard}
   ]);
  }
+ if(receipt&&stripeMethod(receipt.payment_method||method)&&receipt.payment_status==='unpaid'&&submitBusy)return <View style={s.checkoutStack}>
+  <View style={[s.summary,s.receiptCard]}><ActivityIndicator size="large" color={COLORS.red}/><Text style={s.h1}>Opening secure payment…</Text><Text style={s.detailPrice}>{checkoutMoney(receipt.total_cents,receiptCurrency)}</Text><Text style={s.muted}>Please wait while we connect to Stripe. You will authorize your payment there.</Text></View>
+ </View>;
  if(receipt)return <View style={s.checkoutStack}>
   <View style={[s.summary,s.receiptCard]}>
-   <Icon name="checkmark-circle" size={58} color={COLORS.green}/>
-   <Text style={s.h1}>Order received</Text>
-   <Text style={s.muted}>Your order has been submitted to Ultra Sneakers.</Text>
+   <Icon name={stripeMethod(receipt.payment_method||method)&&receipt.payment_status!=='paid'?'time-outline':'checkmark-circle'} size={58} color={stripeMethod(receipt.payment_method||method)&&receipt.payment_status!=='paid'?COLORS.amber:COLORS.green}/>
+   <Text style={s.h1}>{receipt.payment_status==='paid'?'Payment confirmed':stripeMethod(receipt.payment_method||method)?'Payment not completed':'Order received'}</Text>
+   <Text style={s.muted}>{receipt.payment_status==='paid'?'Your payment has been verified.':stripeMethod(receipt.payment_method||method)?'Your order is saved. If payment did not open, retry the same order below.':'Your order has been submitted to Ultra Sneakers.'}</Text>
    <Text style={s.orderNumber}>{receipt.order_number||receipt.id}</Text>
    <Text style={s.detailPrice}>{checkoutMoney(receipt.total_cents,receiptCurrency)}</Text>
    <View style={s.receiptStatus}><Text style={s.label}>{String(receipt.status||'pending').replaceAll('_',' ').toUpperCase()}</Text><Text style={s.label}>{String(receipt.payment_status||'unpaid').toUpperCase()}</Text></View>
    <Text style={s.muted}>Payment: {receipt.payment_method||'Contact the store'}</Text>
    {!!deliveryDate(receipt.estimated_delivery_at)&&<Text style={s.muted}>Estimated delivery: {deliveryDate(receipt.estimated_delivery_at)}</Text>}
-   {stripeMethod(receipt.payment_method||method)?<><Text style={s.notice}>Your order is saved. Complete payment on Stripe. Payment is confirmed only after Stripe verifies it.</Text><StripePay orderId={receipt.id} disabled={submitBusy}/></>:<Text style={s.notice}>No automatic payment was taken. The store will confirm payment before processing.</Text>}
+   {receipt.payment_status==='paid'?null:stripeMethod(receipt.payment_method||method)?<><Text style={s.notice}>Payment is confirmed only after Stripe verifies it.</Text>{receipt.payment_status==='unpaid'&&<StripePay orderId={receipt.id} disabled={submitBusy}/>}</>:<Text style={s.notice}>No automatic payment was taken. The store will confirm payment before processing.</Text>}
    <Action label="View My Orders" disabled={submitBusy} onPress={goOrders}/>
   </View>{!!message&&<Text style={s.notice}>{message}</Text>}
  </View>;
@@ -524,7 +546,7 @@ function CheckoutScreen({session,cart,config,configBusy,configError,refreshConfi
    <Text style={s.small}>Eligibility and discounts are validated by the store during review.</Text>
   </View>
   {!!message&&<Text accessibilityLiveRegion="polite" style={s.notice}>{message}</Text>}
-  {!!pending?<Action label={submitBusy?'Checking previous order…':'Retry previous submission'} disabled={formDisabled||!retryReady} icon="refresh-outline" onPress={()=>submit(true)}/>:<Action label={reviewBusy?'Calculating…':'Review order'} disabled={formDisabled||!config||configBusy||config.maintenance_mode||!retryReady||!cart.length} icon="receipt-outline" onPress={review}/>}
+  {!!pending?<Action label={submitBusy?'Checking previous order…':'Retry previous submission'} disabled={formDisabled||!retryReady} icon="refresh-outline" onPress={()=>submit(true)}/>:!quote&&<Action secondary label={reviewBusy?'Calculating total…':'Calculate total'} disabled={formDisabled||!config||configBusy||config.maintenance_mode||!retryReady||!cart.length} icon="receipt-outline" onPress={review}/>}
   {!!quote&&<View style={[s.summary,s.reviewCard]}>
    <View style={s.sectionRow}><Text style={s.h2}>Order review</Text><Icon name="checkmark-circle-outline" color={COLORS.green}/></View>
    {quote.items.map((l,i)=><View style={s.reviewItem} key={l.variant_id+':'+l.fulfillment_type+':'+i}><View style={{flex:1,gap:3}}><Text style={s.productName}>{l.product_name}</Text><Text style={s.small}>{[l.gender,l.color,l.size_label?'Size '+l.size_label:null].filter(Boolean).join(' · ')}</Text><Text style={[s.small,{color:l.fulfillment_type==='preorder'?COLORS.amber:COLORS.green}]}>{l.quantity} × {l.fulfillment_type==='preorder'?'Pre-order':'In stock'}</Text></View><Text style={s.moneyValue}>{checkoutMoney(l.unit_price_cents*l.quantity,quote.currency)}</Text></View>)}
@@ -542,7 +564,8 @@ function CheckoutScreen({session,cart,config,configBusy,configError,refreshConfi
    <Text style={s.label}>Payment: {selectedMethod?.name||method}</Text>
    {!!deliveryDate(quote.estimated_delivery_at)&&<Text style={s.muted}>Estimated delivery: {deliveryDate(quote.estimated_delivery_at)} ({quote.delivery_days} days)</Text>}
    <Text style={s.small}>Prices and availability are verified again when you place the order. Stock is confirmed by the store after submission.</Text>
-   <Action label={submitBusy?'Submitting order…':config?.checkout_enabled?'Place order · '+checkoutMoney(quote.total_cents,quote.currency):'Checkout not open yet'} icon={config?.checkout_enabled?'cart-outline':'lock-closed-outline'} disabled={formDisabled||configBusy||!config?.checkout_enabled||config.maintenance_mode||!selectedMethod||!!pending||!retryReady} onPress={()=>submit(false)}/>
+   {stripeMethod(method)&&<Text style={s.small}>Confirm the total and authorize your payment securely with Stripe.</Text>}
+   <Action label={submitBusy?(stripeMethod(method)?'Opening secure payment…':'Submitting order…'):config?.checkout_enabled?(stripeMethod(method)?'Order and Pay · ':'Place order · ')+checkoutMoney(quote.total_cents,quote.currency):'Checkout not open yet'} icon={stripeMethod(method)||!config?.checkout_enabled?'lock-closed-outline':'cart-outline'} disabled={formDisabled||configBusy||!config?.checkout_enabled||config.maintenance_mode||!selectedMethod||!!pending||!retryReady||(stripeMethod(method)&&stripeAvailable!==true)} onPress={()=>submit(false)}/>
   </View>}
  </View>;
 }
@@ -972,11 +995,17 @@ function Store(){
   let keep=true;setOrders([]);setOrderError('');
   if(!db||!session?.user?.id||tab!=='account'){setOrderLoading(false);return;}
   setOrderLoading(true);
-  db.from('orders').select('id,order_number,created_at,status,payment_status,payment_method,total_cents,shipping_carrier,tracking_number,estimated_delivery_at').eq('customer_id',session.user.id).eq('is_test',false).order('created_at',{ascending:false}).limit(50)
-   .then(({data,error})=>{if(keep){if(error)setOrderError(error.message);else setOrders(data||[]);}})
-   .catch(e=>{if(keep)setOrderError(e.message);}).finally(()=>{if(keep)setOrderLoading(false);});
-  return()=>{keep=false;};
- },[session?.user?.id,tab]);
+  let timer, attempts=0;
+  const refreshOrders=async()=>{
+   try{
+    const {data,error}=await db.from('orders').select('id,order_number,created_at,status,payment_status,payment_method,total_cents,shipping_carrier,tracking_number,estimated_delivery_at').eq('customer_id',session.user.id).eq('is_test',false).order('created_at',{ascending:false}).limit(50);
+    if(keep){if(error)setOrderError(error.message);else{setOrderError('');setOrders(data||[]);}}
+   }catch(e){if(keep)setOrderError(e.message);}
+   finally{if(keep){setOrderLoading(false);if(stripeReturn&&attempts++<10)timer=setTimeout(refreshOrders,3000);}}
+  };
+  refreshOrders();
+  return()=>{keep=false;clearTimeout(timer);};
+ },[session?.user?.id,tab,stripeReturn]);
  useEffect(()=>{
   if(tab==='checkout')loadCheckoutConfig();
  },[tab]);
