@@ -8,7 +8,7 @@ let html = await readFile(index, 'utf8');
 if (!/<\/head>/i.test(html)) throw new Error('Expected an HTML head in Expo Web export.');
 await cp(join(root, 'web'), dist, {recursive: true});
 if (!html.includes('id="ultra-pwa-meta"')) {
-  html = html.replace(/<\/head>/i, `<meta id="ultra-pwa-meta" name="theme-color" content="transparent" />
+  html = html.replace(/<\/head>/i, `<meta id="ultra-pwa-meta" name="theme-color" content="#101e32" />
 <link rel="manifest" href="/manifest.webmanifest" />
 <link rel="icon" type="image/png" href="/icons/icon-192.png?v=crystal" />
 <link rel="apple-touch-icon" href="/icons/icon-180.png?v=crystal" />
@@ -18,7 +18,7 @@ if (!html.includes('id="ultra-pwa-meta"')) {
 </head>`);
 }
 html = html.replace(/<meta\b[^>]*name=["']viewport["'][^>]*>/i, tag => tag.includes('viewport-fit=') ? tag : tag.replace(/content=(["'])(.*?)\1/i, (_, q, value) => 'content='+q+value+', viewport-fit=cover'+q));
-html = html.replace(/<\/head>/i, '<style>html,body{background-color:transparent;color-scheme:dark;margin:0;} </style></head>');
+html = html.replace(/<\/head>/i, '<style>html{background:#101e32;color-scheme:normal;}body{background:#101e32;margin:0;}@supports (-webkit-touch-callout:none){html,body{background-image:linear-gradient(145deg,#101e32,#0c1423 56%,#1a162b);background-attachment:fixed;}}</style></head>');
 html = html.replace(/<title>.*?<\/title>/is, '<title>ULTRA SNEAKERS</title>');
 await writeFile(index, html);
 console.log('Ultra Sneakers PWA manifest, icons and offline notice installed.');
