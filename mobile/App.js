@@ -186,6 +186,24 @@ const deliveryDate=value=>{
 const checkoutSource=Platform.OS==='ios'?'ios':Platform.OS==='android'?'android':'website';
 const checkoutItems=rows=>rows.map(l=>({variant_id:l.variantId,quantity:l.quantity,fulfillment_type:l.kind})).sort((a,b)=>(a.variant_id+':'+a.fulfillment_type).localeCompare(b.variant_id+':'+b.fulfillment_type));
 const checkoutError=e=>String(e?.message||'Unable to complete this action. Please try again.').slice(0,300);
+const stripeMethod=v=>['card','apple_pay','google_pay','Credit / Debit Card','Apple Pay','Google Pay'].includes(v);
+const stripeEndpoint=()=>URL.replace(/\/$/,'')+'/functions/v1/stripe-checkout';
+async function stripeReady(){try{const res=await fetch(stripeEndpoint(),{method:'GET'});return res.ok&&(await res.json()).ready===true;}catch{return false;}}
+async function openStripeCheckout(orderId){
+ const {data,error}=await db.auth.getSession();
+ if(error||!data?.session?.access_token)throw new Error('Sign in to complete payment.');
+ const res=await fetch(stripeEndpoint(),{method:'POST',headers:{Authorization:'Bearer '+data.session.access_token,apikey:KEY,'Content-Type':'application/json'},body:JSON.stringify({order_id:orderId})});
+ const result=await res.json().catch(()=>({}));
+ if(!res.ok||!result.url)throw new Error(result.error||'Unable to start Stripe payment. Retry from My Orders.');
+ const target=new globalThis.URL(result.url);
+ if(target.protocol!=='https:'||target.hostname!=='checkout.stripe.com')throw new Error('Payment link could not be verified.');
+ if(Platform.OS==='web')window.location.assign(target.href);else await Linking.openURL(target.href);
+}
+function StripePay({orderId,disabled=false}){
+ const [busy,B]=useState(false),[error,E]=useState('');const lock=useRef(false);
+ async function pay(){if(lock.current||disabled)return;lock.current=true;B(true);E('');try{await openStripeCheckout(orderId);}catch(e){E(checkoutError(e));}finally{lock.current=false;B(false);}}
+ return <View style={{gap:8}}><Action label={busy?'Opening Stripe…':'Pay securely with Stripe'} icon="lock-closed-outline" disabled={busy||disabled} onPress={pay}/>{!!error&&<Text style={s.notice}>{error}</Text>}</View>;
+}
 const couponValue=v=>v.trim().toUpperCase()||null;
 const validQuote=q=>!!q&&typeof q.quote_key==='string'&&/^[0-9a-f]{32}$/.test(q.quote_key)&&Array.isArray(q.items)&&q.items.length>0&&['subtotal_cents','shipping_cents','discount_cents','tax_cents','total_cents'].every(k=>Number.isSafeInteger(q[k])&&q[k]>=0);
 const validReceipt=o=>!!o&&typeof o.id==='string'&&o.is_test===false&&Number.isSafeInteger(o.total_cents)&&o.total_cents>=0;
@@ -272,6 +290,8 @@ function CheckoutScreen({session,cart,config,configBusy,configError,refreshConfi
  const [addressConfirmed,setAddressConfirmed]=useState(()=>completeAddress(profileAddress(session.user.user_metadata)));
  const [savingDelivery,setSavingDelivery]=useState(false),[deliveryNotice,setDeliveryNotice]=useState('');
  async function saveDelivery(){if(savingDelivery||!addressConfirmed)return;setSavingDelivery(true);setDeliveryNotice('');try{await persistDefaultAddress(form,{'Full name':form.name.trim(),'Phone number':form.phone.trim()});setDeliveryNotice('Delivery information saved for future orders.');}catch(e){setDeliveryNotice(e.message||'Unable to save delivery information.');}finally{setSavingDelivery(false);}}
+ const [stripeAvailable,setStripeAvailable]=useState(null);
+ useEffect(()=>{let live=true;stripeReady().then(v=>{if(live)setStripeAvailable(v);});return()=>{live=false;};},[]);
  const [coupon,setCoupon]=useState('');
  const [method,setMethod]=useState('');
  const [quote,setQuote]=useState(null);
@@ -344,6 +364,7 @@ function CheckoutScreen({session,cart,config,configBusy,configError,refreshConfi
   if(!addressConfirmed)throw new Error('Review and confirm your shipping address first.');
   if(['US','USA','UNITED STATES','UNITED STATES OF AMERICA'].includes(f.country.toUpperCase())&&(!f.state||!f.postal_code))throw new Error('State and ZIP code are required for US delivery.');
   if(!method||(!allowPrevious&&!selectedMethod))throw new Error('Select an available payment method.');
+  if(!allowPrevious&&stripeMethod(method)&&stripeAvailable!==true)throw new Error('Secure online payment is unavailable. Choose an available manual method or return later.');
   const code=couponValue(coupon);
   if(code&&!/^[A-Z0-9_-]{3,40}$/.test(code))throw new Error('Enter a valid coupon code.');
   return {
@@ -462,7 +483,7 @@ function CheckoutScreen({session,cart,config,configBusy,configError,refreshConfi
    <View style={s.receiptStatus}><Text style={s.label}>{String(receipt.status||'pending').replaceAll('_',' ').toUpperCase()}</Text><Text style={s.label}>{String(receipt.payment_status||'unpaid').toUpperCase()}</Text></View>
    <Text style={s.muted}>Payment: {receipt.payment_method||'Contact the store'}</Text>
    {!!deliveryDate(receipt.estimated_delivery_at)&&<Text style={s.muted}>Estimated delivery: {deliveryDate(receipt.estimated_delivery_at)}</Text>}
-   <Text style={s.notice}>No automatic payment was taken. The store will confirm payment and product availability before processing.</Text>
+   {stripeMethod(receipt.payment_method||method)?<><Text style={s.notice}>Your order is saved. Complete payment on Stripe. Payment is confirmed only after Stripe verifies it.</Text><StripePay orderId={receipt.id} disabled={submitBusy}/></>:<Text style={s.notice}>No automatic payment was taken. The store will confirm payment before processing.</Text>}
    <Action label="View My Orders" disabled={submitBusy} onPress={goOrders}/>
   </View>{!!message&&<Text style={s.notice}>{message}</Text>}
  </View>;
@@ -492,9 +513,9 @@ function CheckoutScreen({session,cart,config,configBusy,configError,refreshConfi
   <View style={s.summary}>
    <View style={s.sectionRow}><Text style={s.h2}>Payment method</Text><Icon name="wallet-outline" color={COLORS.muted}/></View>
    {methods.length===0&&<Text style={s.muted}>{configBusy?'Loading payment methods…':'No payment methods available.'}</Text>}
-   {methods.map(m=><Pressable key={m.code} accessibilityRole="radio" accessibilityState={{checked:method===m.code,disabled:formDisabled}} disabled={formDisabled} onPress={()=>chooseMethod(m.code)} style={[s.paymentOption,method===m.code&&s.paymentSelected]}><Icon name={method===m.code?'radio-button-on':'radio-button-off'} color={method===m.code?COLORS.red:COLORS.muted}/><Text style={[s.label,{flex:1,marginTop:0}]}>{m.name}</Text></Pressable>)}
+   {methods.map(m=>{const online=stripeMethod(m.code),disabled=formDisabled||(online&&stripeAvailable!==true);return <Pressable key={m.code} accessibilityRole="radio" accessibilityState={{checked:method===m.code,disabled}} disabled={disabled} onPress={()=>chooseMethod(m.code)} style={[s.paymentOption,method===m.code&&s.paymentSelected,disabled&&{opacity:.65}]}><Icon name={method===m.code?'radio-button-on':'radio-button-off'} color={method===m.code?COLORS.red:COLORS.muted}/><View style={{flex:1}}><Text style={[s.label,{marginTop:0}]}>{m.name}</Text><Text style={s.small}>{online?(stripeAvailable===true?'Stripe secure checkout':stripeAvailable===null?'Checking availability…':'Temporarily unavailable'):'Manual confirmation'}</Text></View></Pressable>;})}
    {!!pending&&method===pending.method&&!selectedMethod&&<Text style={s.notice}>Previously selected payment method: {pending.method} (no longer available for new orders).</Text>}
-   <Text style={s.small}>Payment is manual. No card number or automatic payment is collected here.</Text>
+   <Text style={s.small}>Card payments use Stripe. Apple Pay and Google Pay appear when supported by your device and Stripe account. Other methods require manual confirmation. Card details are never stored by Ultra Sneakers.</Text>
   </View>
   <View style={s.summary}>
    <View style={s.sectionRow}><Text style={s.h2}>Discount code</Text><Icon name="pricetag-outline" color={COLORS.muted}/></View>
@@ -768,8 +789,8 @@ const cs=StyleSheet.create({
  share:{backgroundColor:COLORS.solid,padding:12,maxHeight:320,gap:8},shareHeader:{flexDirection:'row',justifyContent:'space-between',alignItems:'center'},
  viewer:{flex:1,backgroundColor:'#101015'},viewerHeader:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',padding:10},viewerTitle:{fontSize:15,fontWeight:'700',color:'white'},viewerContent:{flex:1,minHeight:0,alignItems:'center',justifyContent:'center'}
 });
-function AccountCenter({session,orders,orderLoading,orderError,signOut,authBusy,openSupport,checkoutConfig}){
- const [page,P]=useState(''),[filter,F]=useState('All orders'),[query,Q]=useState(''),[busy,B]=useState(false),[notice,N]=useState(''),[mail,E]=useState(''),[password,W]=useState('');
+function AccountCenter({session,orders,orderLoading,orderError,signOut,authBusy,openSupport,checkoutConfig,initialOrders=false}){
+ const [page,P]=useState(initialOrders?'orders':''),[filter,F]=useState('All orders'),[query,Q]=useState(''),[busy,B]=useState(false),[notice,N]=useState(''),[mail,E]=useState(''),[password,W]=useState('');
  const [profile,S]=useState(()=>session.user.user_metadata?.store_profile||{});
  const [draftProfile,DP]=useState(profile),[addressList,AL]=useState(()=>savedAddresses(session.user.user_metadata)),[draftAddress,DA]=useState(()=>addressOnly({})),[editingAddress,EA]=useState(false);
  function editAddress(){DA(addressOnly({}));EA(true);N('');}
@@ -796,7 +817,7 @@ function AccountCenter({session,orders,orderLoading,orderError,signOut,authBusy,
  {page==='security'&&<View style={s.summary}><Text style={s.label}>Current email: {session.user.email}</Text><CheckoutField label="New email" value={mail} onChange={E} keyboardType="email-address" autoCapitalize="none"/><Action label="Change email" disabled={busy} onPress={()=>security('email')}/><Text style={s.label}>New password</Text><TextInput style={s.input} secureTextEntry value={password} onChangeText={W} placeholder="At least 8 characters"/><Action label="Change password" disabled={busy} onPress={()=>security('password')}/></View>}
  {page==='payment'&&<View style={s.summary}><Text style={s.h2}>Payment options at checkout</Text>{(checkoutConfig?.payment_methods||[]).map((m,i)=><Text key={i} style={s.label}>{typeof m==='string'?m:String(m.label||m.name||m.type||m.code||'Payment option')}</Text>)}<Text style={s.muted}>Payment details are entered at checkout. No card numbers are stored in your profile.</Text></View>}
  {['terms','privacy'].includes(page)&&<View style={s.summary}><Text style={s.muted}>The store policy has not been published yet. Contact customer support for information.</Text><Action label="Contact support" onPress={openSupport}/></View>}
- {page==='orders'&&<><TextInput style={s.input} placeholder="Search order number" value={query} onChangeText={Q}/><ScrollView horizontal showsHorizontalScrollIndicator={false}>{tabs.map(t=><Pressable key={t} onPress={()=>F(t)} style={{padding:12,borderBottomWidth:2,borderColor:filter===t?COLORS.red:'transparent'}}><Text style={{color:filter===t?COLORS.red:COLORS.muted,fontWeight:'700'}}>{t}</Text></Pressable>)}</ScrollView>{orderLoading?<ActivityIndicator/>:orderError?<Text style={s.notice}>{orderError}</Text>:!visible.length?<Text style={s.muted}>No orders found.</Text>:visible.map(o=><View key={o.id} style={s.summary}><Text style={s.h2}>{o.order_number}</Text><Text style={s.price}>{CASH(o.total_cents)}</Text><Text style={s.label}>{String(o.status).replaceAll('_',' ')} · {o.payment_status}</Text>{o.tracking_number&&<Text style={s.muted}>{o.shipping_carrier||'Tracking'}: {o.tracking_number}</Text>}{o.estimated_delivery_at&&<Text style={s.muted}>Estimated delivery: {new Date(o.estimated_delivery_at).toLocaleDateString()}</Text>}</View>)}</>}
+ {page==='orders'&&<>{initialOrders&&<Text style={s.notice}>Check your order status below. Stripe confirmation can take a moment; refresh the page if necessary.</Text>}<TextInput style={s.input} placeholder="Search order number" value={query} onChangeText={Q}/><ScrollView horizontal showsHorizontalScrollIndicator={false}>{tabs.map(t=><Pressable key={t} onPress={()=>F(t)} style={{padding:12,borderBottomWidth:2,borderColor:filter===t?COLORS.red:'transparent'}}><Text style={{color:filter===t?COLORS.red:COLORS.muted,fontWeight:'700'}}>{t}</Text></Pressable>)}</ScrollView>{orderLoading?<ActivityIndicator/>:orderError?<Text style={s.notice}>{orderError}</Text>:!visible.length?<Text style={s.muted}>No orders found.</Text>:visible.map(o=><View key={o.id} style={s.summary}><Text style={s.h2}>{o.order_number}</Text><Text style={s.price}>{CASH(o.total_cents)}</Text><Text style={s.label}>{String(o.status).replaceAll('_',' ')} · {o.payment_status}</Text>{o.status==='pending'&&o.payment_status==='unpaid'&&stripeMethod(o.payment_method)&&<StripePay orderId={o.id}/>}{o.tracking_number&&<Text style={s.muted}>{o.shipping_carrier||'Tracking'}: {o.tracking_number}</Text>}{o.estimated_delivery_at&&<Text style={s.muted}>Estimated delivery: {new Date(o.estimated_delivery_at).toLocaleDateString()}</Text>}</View>)}</>}
  {!!notice&&<Text style={s.notice}>{notice}</Text>}</View>;
 }
 
@@ -820,7 +841,8 @@ function Store(){
  }
 
  const {width}=useWindowDimensions();
- const [tab,setTab]=useState('home'),[products,setProducts]=useState([]),[variants,setVariants]=useState([]),[busy,setBusy]=useState(true),[catalogReady,setCatalogReady]=useState(false),[error,setError]=useState('');
+ const [stripeReturn]=useState(()=>{try{return Platform.OS==='web'&&['success','cancel'].includes(new globalThis.URL(window.location.href).searchParams.get('stripe_return'));}catch{return false;}});
+ const [tab,setTab]=useState(stripeReturn?'account':'home'),[products,setProducts]=useState([]),[variants,setVariants]=useState([]),[busy,setBusy]=useState(true),[catalogReady,setCatalogReady]=useState(false),[error,setError]=useState('');
  const [search,setSearch]=useState(''),[brand,setBrand]=useState(''),[model,setModel]=useState(''),[category,setCategory]=useState('all'),[sort,setSort]=useState('featured'),[favorites,setFavorites]=useState([]),[cart,setCart]=useState([]),[hydrated,setHydrated]=useState(false);
  const [directPurchase,setDirectPurchase]=useState(null);
  const [requestedProduct,setRequestedProduct]=useState(''),[storeLinkNotice,setStoreLinkNotice]=useState('');
@@ -837,7 +859,7 @@ function Store(){
  const variantMap=useMemo(()=>new Map(variants.map(v=>[v.id,v])),[variants]);
  useEffect(()=>{
   if(Platform.OS!=='web'||typeof window==='undefined')return;
-  try{const u=new globalThis.URL(window.location.href);if(u.searchParams.has('product')||u.searchParams.has('q'))heroNavigate(u.href);}catch{}
+  try{const u=new globalThis.URL(window.location.href);if(u.searchParams.has('stripe_return')){u.searchParams.delete('stripe_return');window.history.replaceState(null,'',u.href);}else if(u.searchParams.has('product')||u.searchParams.has('q'))heroNavigate(u.href);}catch{}
  },[]);
  useEffect(()=>{
   if(!requestedProduct||busy)return;
@@ -950,7 +972,7 @@ function Store(){
   let keep=true;setOrders([]);setOrderError('');
   if(!db||!session?.user?.id||tab!=='account'){setOrderLoading(false);return;}
   setOrderLoading(true);
-  db.from('orders').select('id,order_number,created_at,status,payment_status,total_cents,shipping_carrier,tracking_number,estimated_delivery_at').eq('customer_id',session.user.id).eq('is_test',false).order('created_at',{ascending:false}).limit(50)
+  db.from('orders').select('id,order_number,created_at,status,payment_status,payment_method,total_cents,shipping_carrier,tracking_number,estimated_delivery_at').eq('customer_id',session.user.id).eq('is_test',false).order('created_at',{ascending:false}).limit(50)
    .then(({data,error})=>{if(keep){if(error)setOrderError(error.message);else setOrders(data||[]);}})
    .catch(e=>{if(keep)setOrderError(e.message);}).finally(()=>{if(keep)setOrderLoading(false);});
   return()=>{keep=false;};
@@ -1132,7 +1154,7 @@ function Store(){
  {(selectedCount>100||selectedRows.length>50)&&<Text style={s.notice}>Select a maximum of 100 units across 50 item lines per order.</Text>}
  </>}</>}
  {tab==='checkout'&&(session?<CheckoutScreen key={session.user.id} session={session} cart={checkoutCart} directPurchase={directPurchase} config={checkoutConfig} configBusy={configBusy} configError={configError} refreshConfig={loadCheckoutConfig} goBack={backFromCheckout} goOrders={()=>navigate('account')} onPlaced={finishCheckout} onSubmitBusy={setCheckoutNavigationBusy}/>:<Empty icon="person-outline" title="Sign in to continue" description="You need your Ultra Sneakers account to review and submit an order." button="Sign in" onPress={openCheckout}/>)}
- {tab==='account'&&<><Text style={s.h1}>{heading}</Text>{directPurchase&&!session&&<View style={s.summary}><Text style={s.h2}>Continue your purchase</Text><Text style={s.muted}>{directPurchase.productName} · {directPurchase.sizeLabel?'Size '+directPurchase.sizeLabel+' · ':''}{directPurchase.quantity} item(s)</Text><Text style={s.small}>Sign in to go directly to checkout. Your shopping cart stays unchanged.</Text><Action secondary label="Back to product" onPress={backFromCheckout}/></View>}{!authReady?<ActivityIndicator color={COLORS.red}/>:session?<AccountCenter key={session.user.id} session={session} orders={orders} orderLoading={orderLoading} orderError={orderError} signOut={signOut} authBusy={authBusy} openSupport={()=>setSupportOpen(true)} checkoutConfig={checkoutConfig}/>:<View style={s.summary}><View style={{flexDirection:'row',alignItems:'center',gap:10}}><Icon name="shield-checkmark-outline" size={26} color={COLORS.red}/><Text style={s.h2}>{register?'Create your account':'Welcome back'}</Text></View>
+ {tab==='account'&&<><Text style={s.h1}>{heading}</Text>{directPurchase&&!session&&<View style={s.summary}><Text style={s.h2}>Continue your purchase</Text><Text style={s.muted}>{directPurchase.productName} · {directPurchase.sizeLabel?'Size '+directPurchase.sizeLabel+' · ':''}{directPurchase.quantity} item(s)</Text><Text style={s.small}>Sign in to go directly to checkout. Your shopping cart stays unchanged.</Text><Action secondary label="Back to product" onPress={backFromCheckout}/></View>}{!authReady?<ActivityIndicator color={COLORS.red}/>:session?<AccountCenter key={session.user.id} session={session} orders={orders} orderLoading={orderLoading} orderError={orderError} signOut={signOut} authBusy={authBusy} openSupport={()=>setSupportOpen(true)} checkoutConfig={checkoutConfig} initialOrders={stripeReturn}/>:<View style={s.summary}><View style={{flexDirection:'row',alignItems:'center',gap:10}}><Icon name="shield-checkmark-outline" size={26} color={COLORS.red}/><Text style={s.h2}>{register?'Create your account':'Welcome back'}</Text></View>
  {!register&&<View style={{flexDirection:'row',gap:8,flexWrap:'wrap'}}><Chip label="Email & password" active={authMode==='password'} onPress={()=>switchAuth('password')} disabled={authBusy}/><Chip label="Email verification code" active={authMode==='otp'} onPress={()=>switchAuth('otp')} disabled={authBusy}/></View>}
  {authMode==='otp'&&!register?<>{otpStage?<><Text style={s.label}>Check your email</Text><Text style={s.muted}>We sent a sign-in email to {otpMail}. Enter the code or open the secure link.</Text><TextInput accessibilityLabel="Verification code" style={s.input} placeholder="Verification code" keyboardType="number-pad" autoComplete="one-time-code" value={otpCode} onChangeText={v=>setOtpCode(v.replace(/[^0-9]/g,'').slice(0,10))} maxLength={10} editable={!authBusy}/><Action label={authBusy?'Verifying…':'Verify and sign in'} icon="shield-checkmark-outline" disabled={authBusy||otpCode.length<6} onPress={verifyEmailCode}/><Action secondary label={authClock<resendAt?'Resend in '+Math.ceil((resendAt-authClock)/1000)+'s':'Resend email'} disabled={authBusy||authClock<resendAt} onPress={sendEmailCode}/><Pressable onPress={()=>{setOtpStage(false);setOtpCode('');setOtpMail('');setResendAt(0);setAuthMsg('');}} disabled={authBusy}><Text style={s.accountSwitch}>Change email</Text></Pressable></>:<><Text style={s.muted}>Sign in with a temporary verification code sent to your registered email.</Text><CheckoutField label="Email" value={email} onChange={setEmail} placeholder="Email address" keyboardType="email-address" autoCapitalize="none" autoComplete="email" disabled={authBusy}/><Action label={authBusy?'Sending…':'Send verification email'} icon="mail-outline" disabled={authBusy||!configured} onPress={sendEmailCode}/></>}</>:<><Text style={s.label}>Email</Text><TextInput style={s.input} placeholder="Email address" placeholderTextColor={COLORS.muted} autoCapitalize="none" keyboardType="email-address" autoComplete="email" value={email} onChangeText={setEmail}/><Text style={s.label}>Password</Text><TextInput style={s.input} placeholder="Password" secureTextEntry placeholderTextColor={COLORS.muted} autoCapitalize="none" autoComplete={register?'new-password':'current-password'} value={password} onChangeText={setPassword}/><Action label={authBusy?'Please wait…':register?'Create account':'Sign in'} disabled={authBusy||!configured||(register&&checkoutConfig?.customer_registration_enabled!==true)} onPress={authenticate}/></>}
  {(register||checkoutConfig?.customer_registration_enabled===true)?<Pressable disabled={authBusy} onPress={()=>{switchAuth('password');setRegister(!register);}}><Text style={s.accountSwitch}>{register?'Already a member? Sign in':'New here? Create an account'}</Text></Pressable>:<Text style={s.small}>{configBusy?'Loading registration settings…':'New account registration is currently unavailable.'}</Text>}</View>}{!!authMsg&&<Text style={s.notice}>{authMsg}</Text>}</>}
