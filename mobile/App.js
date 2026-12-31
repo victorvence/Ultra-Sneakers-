@@ -204,6 +204,112 @@ function StripePay({orderId,disabled=false}){
  async function pay(){if(lock.current||disabled)return;lock.current=true;B(true);E('');try{await openStripeCheckout(orderId);}catch(e){E(checkoutError(e));}finally{lock.current=false;B(false);}}
  return <View style={{gap:8}}><Action label={busy?'Opening Stripe…':'Pay securely with Stripe'} icon="lock-closed-outline" disabled={busy||disabled} onPress={pay}/>{!!error&&<Text style={s.notice}>{error}</Text>}</View>;
 }
+
+const STRIPE_PUBLIC_KEY='pk_live_51O5T1yI7BQoDPlWMqID4O5bTpxTkGLwkRmbO6CqtIO0U4BqyYF632LJvAiUHGws3Oy4JfA9glJkEX2ffJygZB98S00rYWY3lAz';
+let stripeJsPromise;
+function stripeJs(){
+ if(Platform.OS!=='web')return Promise.reject(new Error('Open Ultra Sneakers in your browser to use secure payment.'));
+ if(window.Stripe)return Promise.resolve(window.Stripe(STRIPE_PUBLIC_KEY));
+ if(!stripeJsPromise)stripeJsPromise=new Promise((resolve,reject)=>{
+  const script=document.createElement('script');script.src='https://js.stripe.com/endive/stripe.js';script.async=true;
+  script.onload=()=>{try{resolve(window.Stripe(STRIPE_PUBLIC_KEY));}catch(e){stripeJsPromise=null;reject(e);}};
+  script.onerror=()=>{stripeJsPromise=null;script.remove();reject(new Error('Secure payment form could not load. Please try again.'));};
+  document.head.appendChild(script);
+ });
+ return stripeJsPromise;
+}
+async function walletRequest(action,params={}){
+ const {data,error}=await db.auth.getSession();
+ if(error||!data?.session?.access_token)throw new Error('Sign in to use your wallet.');
+ const response=await fetch(URL.replace(/\/$/,'')+'/functions/v1/stripe-wallet',{method:'POST',headers:{Authorization:'Bearer '+data.session.access_token,apikey:KEY,'Content-Type':'application/json'},body:JSON.stringify({action,...params})});
+ const result=await response.json().catch(()=>({}));
+ if(!response.ok)throw new Error(result.error||'Secure payment is temporarily unavailable.');
+ return result;
+}
+const stripeAppearance={theme:'night',variables:{colorPrimary:'#ff9db4',colorBackground:'#14243b',colorText:'#f5f7fc',colorDanger:'#ff9db4',borderRadius:'12px',fontSizeBase:'16px'}};
+const returnPaymentURL=()=>window.location.origin+'/?stripe_return=success';
+const cardExpired=card=>{const now=new Date();return card.exp_year<now.getFullYear()||(card.exp_year===now.getFullYear()&&card.exp_month<now.getMonth()+1);};
+function MaskedCard({card,selected,onPress}){
+ return <Pressable accessibilityRole="radio" accessibilityState={{checked:!!selected,disabled:cardExpired(card)}} disabled={cardExpired(card)} onPress={onPress} style={[s.paymentOption,selected&&s.paymentSelected,cardExpired(card)&&{opacity:.6}]}>
+  <Icon name={selected?'radio-button-on':'radio-button-off'} color={selected?COLORS.red:COLORS.muted}/><Icon name="card-outline" size={25} color={COLORS.red}/><View style={{flex:1}}><Text style={s.label}>{card.brand.toUpperCase()} •••• {card.last4}</Text><Text style={s.small}>{cardExpired(card)?'Expired':'Expires'} {String(card.exp_month).padStart(2,'0')}/{card.exp_year}</Text></View>
+ </Pressable>;
+}
+function WalletPanel(){
+ const [cards,C]=useState([]),[loading,L]=useState(true),[message,M]=useState(''),[setup,S]=useState(null),[busy,B]=useState(false),[ready,R]=useState(false);
+ const root=useRef(null),elementsRef=useRef(null),stripeRef=useRef(null),lock=useRef(false);
+ async function refresh(){try{L(true);const res=await walletRequest('list');C(res.cards||[]);}catch(e){M(checkoutError(e));}finally{L(false);}}
+ useEffect(()=>{refresh();},[]);
+ useEffect(()=>{if(!setup)return;let live=true,element;R(false);
+  stripeJs().then(stripe=>{if(!live||!root.current)return;stripeRef.current=stripe;const elements=stripe.elements({clientSecret:setup,appearance:stripeAppearance});elementsRef.current=elements;element=elements.create('payment',{layout:'accordion',wallets:{applePay:'never',googlePay:'never'}});element.on('ready',()=>{if(live)R(true);});element.on('loaderror',()=>{if(live)M('Card form could not load.');});element.mount(root.current);}).catch(e=>{if(live)M(checkoutError(e));});
+  return()=>{live=false;element?.destroy();elementsRef.current=null;};
+ },[setup]);
+ async function add(){if(lock.current)return;lock.current=true;B(true);M('');try{const res=await walletRequest('setup',{consent:true});S(res.client_secret);}catch(e){M(checkoutError(e));}finally{lock.current=false;B(false);}}
+ async function save(){if(lock.current||!ready)return;lock.current=true;B(true);M('');try{const result=await stripeRef.current.confirmSetup({elements:elementsRef.current,confirmParams:{return_url:window.location.origin+'/?wallet_return=1'},redirect:'if_required'});if(result.error)throw result.error;if(result.setupIntent?.status!=='succeeded')throw new Error('Card verification is not finished.');S(null);M('Card saved securely.');await refresh();}catch(e){M(checkoutError(e));}finally{lock.current=false;B(false);}}
+ async function remove(card){if(lock.current||!window.confirm('Remove this saved card ending in '+card.last4+'?'))return;lock.current=true;B(true);M('');try{await walletRequest('remove',{id:card.id});await refresh();}catch(e){M(checkoutError(e));}finally{lock.current=false;B(false);}}
+ if(Platform.OS!=='web')return <Text style={s.muted}>Open Ultra Sneakers in your browser to manage saved cards.</Text>;
+ return <View style={s.summary}><Text style={s.h2}>My wallet</Text><Text style={s.small}>{cards.length} of 5 saved cards</Text>{loading?<ActivityIndicator color={COLORS.red}/>:cards.length===0?<Text style={s.muted}>No saved cards yet.</Text>:cards.map(card=><View key={card.id} style={[s.paymentOption,{alignItems:'center'}]}><Icon name="card-outline" color={COLORS.red} size={25}/><View style={{flex:1}}><Text style={s.label}>{card.brand.toUpperCase()} •••• {card.last4}</Text><Text style={s.small}>{cardExpired(card)?'Expired':'Expires'} {String(card.exp_month).padStart(2,'0')}/{card.exp_year}</Text></View><Pressable disabled={busy} onPress={()=>remove(card)}><Text style={s.retryLink}>Remove</Text></Pressable></View>)}
+ {setup?<><Text style={s.label}>Add a debit or credit card</Text>{React.createElement('div',{ref:root,style:{width:'100%',minHeight:150}})}<Action label={busy?'Verifying…':'Save card'} disabled={busy||!ready} onPress={save}/><Action secondary label="Cancel" disabled={busy} onPress={()=>S(null)}/></>:<><Text style={s.small}>By choosing Add card, you agree to save it securely with Stripe for future purchases you explicitly authorize. No purchase is charged now.</Text><Action label="Add card" icon="add-circle-outline" disabled={busy||loading||cards.length>=5} onPress={add}/></>}
+ {!!message&&<Text style={s.notice}>{message}</Text>}<Action secondary label="Refresh wallet" disabled={busy||loading} onPress={refresh}/></View>;
+}
+function InlinePay({amount,currency='USD',disabled=false,onPay,showSaved=true}){
+ const [cards,C]=useState([]),[selected,S]=useState(''),[ready,R]=useState(false),[wallets,W]=useState(false),[busy,B]=useState(false),[message,M]=useState(''),[version,V]=useState(0);
+ const payRoot=useRef(null),expressRoot=useRef(null),stripeRef=useRef(null),elementsRef=useRef(null),lock=useRef(false),latest=useRef(null);
+ latest.current={disabled,onPay,selected,ready};
+ useEffect(()=>{let live=true;if(showSaved)walletRequest('list').then(x=>{if(live)C(x.cards||[]);}).catch(()=>{});return()=>{live=false;};},[showSaved]);
+ useEffect(()=>{let live=true,payment,express;R(false);W(false);M('');
+  stripeJs().then(stripe=>{if(!live||!payRoot.current||!expressRoot.current)return;stripeRef.current=stripe;
+   const elements=stripe.elements({mode:'payment',amount,currency:currency.toLowerCase(),allowedPaymentMethodTypes:['card'],appearance:stripeAppearance});
+   elementsRef.current=elements;payment=elements.create('payment',{layout:'accordion',wallets:{applePay:'never',googlePay:'never'}});
+   express=elements.create('expressCheckout',{buttonHeight:48,buttonTheme:{applePay:'black',googlePay:'black'},paymentMethods:{applePay:'auto',googlePay:'auto',link:'never',paypal:'never',amazonPay:'never',klarna:'never'}});
+   payment.on('ready',()=>{if(live)R(true);});payment.on('loaderror',()=>{if(live)M('Secure card form could not load.');});express.on('ready',e=>{if(live)W(!!(e.availablePaymentMethods?.applePay||e.availablePaymentMethods?.googlePay));});
+   express.on('confirm',e=>{if(live)pay(e);});
+   payment.mount(payRoot.current);express.mount(expressRoot.current);
+  }).catch(e=>{if(live)M(checkoutError(e));});
+  return()=>{live=false;payment?.destroy();express?.destroy();elementsRef.current=null;};
+ },[amount,currency,version]);
+ async function pay(event=null){
+  if(lock.current||latest.current.disabled)return;
+  const saved=event?null:latest.current.selected||null;
+  const stripe=stripeRef.current,elements=elementsRef.current;
+  if(!stripe||(!saved&&!elements))return;
+  lock.current=true;B(true);M('');
+  try{
+   if(!saved){const submitted=await elements.submit();if(submitted.error)throw submitted.error;}
+   const ok=await latest.current.onPay(async order=>{
+    if(order.total_cents!==amount)throw new Error('Order total changed. Review the order before paying.');
+    const result=await walletRequest('pay',{order_id:order.id,amount,saved_card:saved});
+    const confirmed=saved?await stripe.confirmCardPayment(result.client_secret,{payment_method:saved}):await stripe.confirmPayment({elements,clientSecret:result.client_secret,confirmParams:{return_url:returnPaymentURL()},redirect:'if_required'});
+    if(confirmed.error)throw confirmed.error;
+    return confirmed.paymentIntent?.status;
+   });
+   if(ok!==true&&event?.paymentFailed)event.paymentFailed({reason:'fail'});
+  }catch(e){M(checkoutError(e));if(event?.paymentFailed)event.paymentFailed({reason:'fail'});}
+  finally{lock.current=false;B(false);}
+ }
+ if(Platform.OS!=='web')return null;
+ return <View style={{gap:12}}><Text style={s.h2}>Pay securely</Text>
+ <View style={{height:wallets?undefined:0,overflow:'hidden'}}>{React.createElement('div',{ref:expressRoot,style:{width:'100%',minHeight:48}})}</View>
+ {cards.length>0&&<><Text style={s.label}>Saved cards</Text>{cards.map(card=><MaskedCard key={card.id} card={card} selected={selected===card.id} onPress={()=>S(card.id)}/>)}<Action secondary label="Use a different card" disabled={busy||disabled} onPress={()=>S('')}/></>}
+ <View style={{display:selected?'none':'flex',gap:8}}><Text style={s.label}>Credit or debit card</Text>{React.createElement('div',{ref:payRoot,style:{width:'100%',minHeight:100}})}</View>
+ {!ready&&!message&&<ActivityIndicator color={COLORS.red}/>}
+ <Action label={busy||disabled?'Processing…':'Order and Pay · '+checkoutMoney(amount,currency)} icon="lock-closed-outline" disabled={disabled||busy||(!selected&&!ready)} onPress={()=>pay()}/>
+ {!!message&&<><Text style={s.notice}>{message}</Text>{!ready&&<Action secondary label="Reload secure form" onPress={()=>V(v=>v+1)}/>}</>}<Text style={s.small}>Payments are authorized by you and securely processed by Stripe. Apple Pay and Google Pay appear on compatible devices.</Text></View>;
+}
+async function verifiedPayment(order){
+ for(let i=0;i<5;i++){
+  const {data}=await db.from('orders').select('id,payment_status,payment_method,status').eq('id',order.id).maybeSingle();
+  if(data?.payment_status==='paid')return {...order,...data};
+  await new Promise(resolve=>setTimeout(resolve,900));
+ }
+ return order;
+}
+function DirectOrderPay({order}){
+ const [opened,O]=useState(false),[message,M]=useState(''),[done,D]=useState(false);
+ if(done)return <Text style={s.notice}>{message}</Text>;
+ if(!opened)return <Action label="Complete payment" icon="lock-closed-outline" onPress={()=>O(true)}/>;
+ return <><InlinePay amount={order.total_cents} onPay={async confirm=>{M('');try{const status=await confirm(order);if(status!=='succeeded'&&status!=='processing')throw new Error('Payment was not completed.');const verified=await verifiedPayment(order);M(verified.payment_status==='paid'?'Payment confirmed.':'Payment sent. Awaiting Stripe verification.');D(true);return true;}catch(e){M(checkoutError(e));return false;}}}/>{!!message&&<Text style={s.notice}>{message}</Text>}</>;
+}
+
 const couponValue=v=>v.trim().toUpperCase()||null;
 const validQuote=q=>!!q&&typeof q.quote_key==='string'&&/^[0-9a-f]{32}$/.test(q.quote_key)&&Array.isArray(q.items)&&q.items.length>0&&['subtotal_cents','shipping_cents','discount_cents','tax_cents','total_cents'].every(k=>Number.isSafeInteger(q[k])&&q[k]>=0);
 const validReceipt=o=>!!o&&typeof o.id==='string'&&o.is_test===false&&Number.isSafeInteger(o.total_cents)&&o.total_cents>=0;
@@ -298,7 +404,7 @@ function CheckoutScreen({session,cart,config,configBusy,configError,refreshConfi
  const [reviewBusy,setReviewBusy]=useState(false);
  const [submitBusy,setSubmitBusy]=useState(false);
  const [message,setMessage]=useState('');
- const [receipt,setReceipt]=useState(null);
+ const [receipt,setReceipt]=useState(null),[paymentSubmitted,setPaymentSubmitted]=useState(false);
  const [receiptCurrency,setReceiptCurrency]=useState('USD');
  const [pending,setPending]=useState(null);
  const [retryReady,setRetryReady]=useState(false);
@@ -403,15 +509,15 @@ function CheckoutScreen({session,cart,config,configBusy,configError,refreshConfi
   const timer=setTimeout(()=>{if(!alive.current||reviewLock.current||submitLock.current)return;autoReviewKey.current=key;review();},450);
   return()=>clearTimeout(timer);
  },[receipt,pending,retryReady,config,configBusy,formDisabled,quote,method,stripeAvailable,form,addressConfirmed,coupon,currentCartKey]);
- async function submit(retry=false){
-  if(submitLock.current||reviewLock.current||!db||!retryReady||!uid||receipt)return;
-  if(!retry&&(!quote||!config?.checkout_enabled||config.maintenance_mode||configBusy||pending))return;
-  if(retry&&!pending)return;
+ async function submit(retry=false,confirm=null){
+  if(submitLock.current||reviewLock.current||!db||!retryReady||!uid||receipt)return false;
+  if(!retry&&(!quote||!config?.checkout_enabled||config.maintenance_mode||configBusy||pending))return false;
+  if(retry&&!pending)return false;
   let payload;
   try{
    payload=detailsPayload(retry?pending.quoteKey:quote.quote_key,retry);
    if(!retry&&JSON.stringify(payload)!==JSON.stringify(quote.reviewPayload))throw new Error('Your information changed. Review the order again.');
-  }catch(e){setMessage(checkoutError(e));return;}
+  }catch(e){setMessage(checkoutError(e));return false;}
   submitLock.current=true;onSubmitBusy(true);setSubmitBusy(true);setMessage('');
   let attempt=null,hadPrevious=false,rpcStarted=false,receivedOrder=false;
   try{
@@ -427,11 +533,11 @@ function CheckoutScreen({session,cart,config,configBusy,configError,refreshConfi
     // Persist the retry ID BEFORE the first network submission. No raw address or phone is saved here.
     await AsyncStorage.setItem(retryKey,JSON.stringify(attempt));
    }
-   if(!alive.current)return;
+   if(!alive.current)return false;
    setPending(attempt);
    const {data:authData,error:authError}=await db.auth.getSession();
    if(authError||authData?.session?.user?.id!==uid)throw new Error('Your sign-in changed. Open checkout again.');
-   if(!alive.current)return;
+   if(!alive.current)return false;
    rpcStarted=true;
    const response=await db.rpc('submit_customer_checkout',{...payload,p_request_id:attempt.requestId});
    if(response.error){
@@ -448,8 +554,14 @@ function CheckoutScreen({session,cart,config,configBusy,configError,refreshConfi
    }
    if(!validReceipt(response.data))throw new Error('Order status could not be verified. Check My Orders or retry the same submission.');
    receivedOrder=true;
-   if(!alive.current)return;
-   setReceipt(response.data);setReceiptCurrency(attempt.currency||config?.currency||'USD');
+   if(!alive.current)return false;
+   let finalReceipt=response.data,paymentError='',paymentSent=false;
+   if(confirm&&stripeMethod(response.data.payment_method||attempt.method)&&response.data.payment_status==='unpaid'){
+    try{const status=await confirm(response.data);if(status!=='succeeded'&&status!=='processing')throw new Error('Payment was not completed.');paymentSent=true;if(alive.current)setPaymentSubmitted(true);finalReceipt=await verifiedPayment(response.data);}
+    catch(e){paymentError=checkoutError(e);}
+   }
+   if(!alive.current)return false;
+   setReceipt(finalReceipt);setReceiptCurrency(attempt.currency||config?.currency||'USD');
    setQuote(null);
    // Never clear the cart until the server returns an actual LIVE order owned by this account.
    try{
@@ -462,15 +574,17 @@ function CheckoutScreen({session,cart,config,configBusy,configError,refreshConfi
     if(alive.current)setMessage('Your order is saved. Check My Orders before starting another purchase.');
    }
    // Continue directly to Stripe, using the server-created order and its approved total.
+   if(confirm){if(alive.current)setMessage(paymentError||(paymentSent&&finalReceipt.payment_status!=='paid'?'Payment submitted. Awaiting Stripe verification.':''));return !paymentError;}
    if(alive.current&&stripeMethod(response.data.payment_method||attempt.method)&&response.data.payment_status==='unpaid'){
-    try{await openStripeCheckout(response.data.id);}
-    catch(e){if(alive.current)setMessage(checkoutError(e)+' Retry payment for this same order below.');}
+    if(Platform.OS==='web'){setMessage('Complete this same saved order below.');}
+    else{try{await openStripeCheckout(response.data.id);}catch(e){if(alive.current)setMessage(checkoutError(e));}}
    }
   }catch(e){
    if(alive.current){
     if(attempt)setPending(attempt);
     setMessage(receivedOrder?'Order placed. Check My Orders before starting another purchase.':checkoutError(e)+(rpcStarted&&attempt?' Check My Orders or retry the exact same order.':''));
    }
+   return false;
   }finally{
    submitLock.current=false;
    onSubmitBusy(false);
@@ -498,14 +612,14 @@ function CheckoutScreen({session,cart,config,configBusy,configError,refreshConfi
  if(receipt)return <View style={s.checkoutStack}>
   <View style={[s.summary,s.receiptCard]}>
    <Icon name={stripeMethod(receipt.payment_method||method)&&receipt.payment_status!=='paid'?'time-outline':'checkmark-circle'} size={58} color={stripeMethod(receipt.payment_method||method)&&receipt.payment_status!=='paid'?COLORS.amber:COLORS.green}/>
-   <Text style={s.h1}>{receipt.payment_status==='paid'?'Payment confirmed':stripeMethod(receipt.payment_method||method)?'Payment not completed':'Order received'}</Text>
-   <Text style={s.muted}>{receipt.payment_status==='paid'?'Your payment has been verified.':stripeMethod(receipt.payment_method||method)?'Your order is saved. If payment did not open, retry the same order below.':'Your order has been submitted to Ultra Sneakers.'}</Text>
+   <Text style={s.h1}>{receipt.payment_status==='paid'?'Payment confirmed':stripeMethod(receipt.payment_method||method)?(paymentSubmitted?'Payment processing':'Payment not completed'):'Order received'}</Text>
+   <Text style={s.muted}>{receipt.payment_status==='paid'?'Your payment has been verified.':stripeMethod(receipt.payment_method||method)?(paymentSubmitted?'Your payment was submitted. Waiting for Stripe verification.':'Your order is saved. Retry the same order below if payment did not complete.'):'Your order has been submitted to Ultra Sneakers.'}</Text>
    <Text style={s.orderNumber}>{receipt.order_number||receipt.id}</Text>
    <Text style={s.detailPrice}>{checkoutMoney(receipt.total_cents,receiptCurrency)}</Text>
    <View style={s.receiptStatus}><Text style={s.label}>{String(receipt.status||'pending').replaceAll('_',' ').toUpperCase()}</Text><Text style={s.label}>{String(receipt.payment_status||'unpaid').toUpperCase()}</Text></View>
    <Text style={s.muted}>Payment: {receipt.payment_method||'Contact the store'}</Text>
    {!!deliveryDate(receipt.estimated_delivery_at)&&<Text style={s.muted}>Estimated delivery: {deliveryDate(receipt.estimated_delivery_at)}</Text>}
-   {receipt.payment_status==='paid'?null:stripeMethod(receipt.payment_method||method)?<><Text style={s.notice}>Payment is confirmed only after Stripe verifies it.</Text>{receipt.payment_status==='unpaid'&&<StripePay orderId={receipt.id} disabled={submitBusy}/>}</>:<Text style={s.notice}>No automatic payment was taken. The store will confirm payment before processing.</Text>}
+   {receipt.payment_status==='paid'?null:stripeMethod(receipt.payment_method||method)?<><Text style={s.notice}>Payment is confirmed only after Stripe verifies it.</Text>{receipt.payment_status==='unpaid'&&!paymentSubmitted&&(Platform.OS==='web'?<DirectOrderPay order={receipt}/>:<StripePay orderId={receipt.id} disabled={submitBusy}/>)}</>:<Text style={s.notice}>No automatic payment was taken. The store will confirm payment before processing.</Text>}
    <Action label="View My Orders" disabled={submitBusy} onPress={goOrders}/>
   </View>{!!message&&<Text style={s.notice}>{message}</Text>}
  </View>;
@@ -564,8 +678,8 @@ function CheckoutScreen({session,cart,config,configBusy,configError,refreshConfi
    <Text style={s.label}>Payment: {selectedMethod?.name||method}</Text>
    {!!deliveryDate(quote.estimated_delivery_at)&&<Text style={s.muted}>Estimated delivery: {deliveryDate(quote.estimated_delivery_at)} ({quote.delivery_days} days)</Text>}
    <Text style={s.small}>Prices and availability are verified again when you place the order. Stock is confirmed by the store after submission.</Text>
-   {stripeMethod(method)&&<Text style={s.small}>Confirm the total and authorize your payment securely with Stripe.</Text>}
-   <Action label={submitBusy?(stripeMethod(method)?'Opening secure payment…':'Submitting order…'):config?.checkout_enabled?(stripeMethod(method)?'Order and Pay · ':'Place order · ')+checkoutMoney(quote.total_cents,quote.currency):'Checkout not open yet'} icon={stripeMethod(method)||!config?.checkout_enabled?'lock-closed-outline':'cart-outline'} disabled={formDisabled||configBusy||!config?.checkout_enabled||config.maintenance_mode||!selectedMethod||!!pending||!retryReady||(stripeMethod(method)&&stripeAvailable!==true)} onPress={()=>submit(false)}/>
+   {stripeMethod(method)&&Platform.OS==='web'&&config?.checkout_enabled?<InlinePay amount={quote.total_cents} currency={quote.currency} disabled={formDisabled||configBusy||config.maintenance_mode||!selectedMethod||!!pending||!retryReady||stripeAvailable!==true} onPay={confirm=>submit(false,confirm)}/>:<Action label={submitBusy?'Submitting…':config?.checkout_enabled?'Place order · '+checkoutMoney(quote.total_cents,quote.currency):'Checkout not open yet'} icon="lock-closed-outline" disabled={formDisabled||configBusy||!config?.checkout_enabled||config.maintenance_mode||!selectedMethod||!!pending||!retryReady} onPress={()=>submit(false)}/>}
+
   </View>}
  </View>;
 }
@@ -812,8 +926,8 @@ const cs=StyleSheet.create({
  share:{backgroundColor:COLORS.solid,padding:12,maxHeight:320,gap:8},shareHeader:{flexDirection:'row',justifyContent:'space-between',alignItems:'center'},
  viewer:{flex:1,backgroundColor:'#101015'},viewerHeader:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',padding:10},viewerTitle:{fontSize:15,fontWeight:'700',color:'white'},viewerContent:{flex:1,minHeight:0,alignItems:'center',justifyContent:'center'}
 });
-function AccountCenter({session,orders,orderLoading,orderError,signOut,authBusy,openSupport,checkoutConfig,initialOrders=false}){
- const [page,P]=useState(initialOrders?'orders':''),[filter,F]=useState('All orders'),[query,Q]=useState(''),[busy,B]=useState(false),[notice,N]=useState(''),[mail,E]=useState(''),[password,W]=useState('');
+function AccountCenter({session,orders,orderLoading,orderError,signOut,authBusy,openSupport,checkoutConfig,initialOrders=false,initialWallet=false}){
+ const [page,P]=useState(initialWallet?'payment':initialOrders?'orders':''),[filter,F]=useState('All orders'),[query,Q]=useState(''),[busy,B]=useState(false),[notice,N]=useState(''),[mail,E]=useState(''),[password,W]=useState('');
  const [profile,S]=useState(()=>session.user.user_metadata?.store_profile||{});
  const [draftProfile,DP]=useState(profile),[addressList,AL]=useState(()=>savedAddresses(session.user.user_metadata)),[draftAddress,DA]=useState(()=>addressOnly({})),[editingAddress,EA]=useState(false);
  function editAddress(){DA(addressOnly({}));EA(true);N('');}
@@ -838,9 +952,9 @@ function AccountCenter({session,orders,orderLoading,orderError,signOut,authBusy,
  {page==='address'&&<><View style={s.summary}><View style={s.sectionRow}><Text style={s.h2}>Saved shipping address</Text><Icon name="location-outline" color={COLORS.red}/></View>{addressList.length?<><Text style={{color:COLORS.green,fontSize:13,fontWeight:'700'}}>DEFAULT ADDRESS</Text><AddressCard address={addressList[0]}/></>:<Text style={s.muted}>No shipping address saved yet.</Text>}</View>{addressList.length>1&&<View style={s.summary}><Text style={s.h2}>Other saved addresses</Text>{addressList.slice(1).map((a,i)=><View key={i} style={{gap:7}}><AddressCard address={a}/><Action secondary label="Use as default" disabled={busy} onPress={()=>saveAddress(a)}/></View>)}</View>}<View style={s.summary}>{!editingAddress?<Action secondary label={addressList.length?'Change / add address':'Add shipping address'} icon="add-circle-outline" disabled={busy} onPress={editAddress}/>:<><Text style={s.h2}>New shipping address</Text><AddressEditor address={draftAddress} onChange={(k,v)=>DA(old=>({...old,[k]:v}))} onSelect={a=>DA(addressOnly(a))} disabled={busy} token={session.access_token}/><Action label="Confirm and save address" icon="checkmark-circle-outline" disabled={busy||!completeAddress(draftAddress)} onPress={()=>saveAddress(draftAddress)}/><Action secondary label="Cancel" disabled={busy} onPress={()=>EA(false)}/></>}</View></>}
 
  {page==='security'&&<View style={s.summary}><Text style={s.label}>Current email: {session.user.email}</Text><CheckoutField label="New email" value={mail} onChange={E} keyboardType="email-address" autoCapitalize="none"/><Action label="Change email" disabled={busy} onPress={()=>security('email')}/><Text style={s.label}>New password</Text><TextInput style={s.input} secureTextEntry value={password} onChangeText={W} placeholder="At least 8 characters"/><Action label="Change password" disabled={busy} onPress={()=>security('password')}/></View>}
- {page==='payment'&&<View style={s.summary}><Text style={s.h2}>Payment options at checkout</Text>{(checkoutConfig?.payment_methods||[]).map((m,i)=><Text key={i} style={s.label}>{typeof m==='string'?m:String(m.label||m.name||m.type||m.code||'Payment option')}</Text>)}<Text style={s.muted}>Payment details are entered at checkout. No card numbers are stored in your profile.</Text></View>}
+ {page==='payment'&&<><WalletPanel/><View style={s.summary}><Text style={s.h2}>Other payment methods</Text><Text style={s.muted}>Apple Pay and Google Pay are offered on supported devices at checkout.</Text></View></>}
  {['terms','privacy'].includes(page)&&<View style={s.summary}><Text style={s.muted}>The store policy has not been published yet. Contact customer support for information.</Text><Action label="Contact support" onPress={openSupport}/></View>}
- {page==='orders'&&<>{initialOrders&&<Text style={s.notice}>Check your order status below. Stripe confirmation can take a moment; refresh the page if necessary.</Text>}<TextInput style={s.input} placeholder="Search order number" value={query} onChangeText={Q}/><ScrollView horizontal showsHorizontalScrollIndicator={false}>{tabs.map(t=><Pressable key={t} onPress={()=>F(t)} style={{padding:12,borderBottomWidth:2,borderColor:filter===t?COLORS.red:'transparent'}}><Text style={{color:filter===t?COLORS.red:COLORS.muted,fontWeight:'700'}}>{t}</Text></Pressable>)}</ScrollView>{orderLoading?<ActivityIndicator/>:orderError?<Text style={s.notice}>{orderError}</Text>:!visible.length?<Text style={s.muted}>No orders found.</Text>:visible.map(o=><View key={o.id} style={s.summary}><Text style={s.h2}>{o.order_number}</Text><Text style={s.price}>{CASH(o.total_cents)}</Text><Text style={s.label}>{String(o.status).replaceAll('_',' ')} · {o.payment_status}</Text>{o.status==='pending'&&o.payment_status==='unpaid'&&stripeMethod(o.payment_method)&&<StripePay orderId={o.id}/>}{o.tracking_number&&<Text style={s.muted}>{o.shipping_carrier||'Tracking'}: {o.tracking_number}</Text>}{o.estimated_delivery_at&&<Text style={s.muted}>Estimated delivery: {new Date(o.estimated_delivery_at).toLocaleDateString()}</Text>}</View>)}</>}
+ {page==='orders'&&<>{initialOrders&&<Text style={s.notice}>Check your order status below. Stripe confirmation can take a moment; refresh the page if necessary.</Text>}<TextInput style={s.input} placeholder="Search order number" value={query} onChangeText={Q}/><ScrollView horizontal showsHorizontalScrollIndicator={false}>{tabs.map(t=><Pressable key={t} onPress={()=>F(t)} style={{padding:12,borderBottomWidth:2,borderColor:filter===t?COLORS.red:'transparent'}}><Text style={{color:filter===t?COLORS.red:COLORS.muted,fontWeight:'700'}}>{t}</Text></Pressable>)}</ScrollView>{orderLoading?<ActivityIndicator/>:orderError?<Text style={s.notice}>{orderError}</Text>:!visible.length?<Text style={s.muted}>No orders found.</Text>:visible.map(o=><View key={o.id} style={s.summary}><Text style={s.h2}>{o.order_number}</Text><Text style={s.price}>{CASH(o.total_cents)}</Text><Text style={s.label}>{String(o.status).replaceAll('_',' ')} · {o.payment_status}</Text>{o.status==='pending'&&o.payment_status==='unpaid'&&stripeMethod(o.payment_method)&&(Platform.OS==='web'&&!o.payment_reference?.startsWith('cs_')?<DirectOrderPay order={o}/>:<StripePay orderId={o.id}/>)}{o.tracking_number&&<Text style={s.muted}>{o.shipping_carrier||'Tracking'}: {o.tracking_number}</Text>}{o.estimated_delivery_at&&<Text style={s.muted}>Estimated delivery: {new Date(o.estimated_delivery_at).toLocaleDateString()}</Text>}</View>)}</>}
  {!!notice&&<Text style={s.notice}>{notice}</Text>}</View>;
 }
 
@@ -865,7 +979,8 @@ function Store(){
 
  const {width}=useWindowDimensions();
  const [stripeReturn]=useState(()=>{try{return Platform.OS==='web'&&['success','cancel'].includes(new globalThis.URL(window.location.href).searchParams.get('stripe_return'));}catch{return false;}});
- const [tab,setTab]=useState(stripeReturn?'account':'home'),[products,setProducts]=useState([]),[variants,setVariants]=useState([]),[busy,setBusy]=useState(true),[catalogReady,setCatalogReady]=useState(false),[error,setError]=useState('');
+ const [walletReturn]=useState(()=>{try{return Platform.OS==='web'&&new globalThis.URL(window.location.href).searchParams.has('wallet_return');}catch{return false;}});
+ const [tab,setTab]=useState(stripeReturn||walletReturn?'account':'home'),[products,setProducts]=useState([]),[variants,setVariants]=useState([]),[busy,setBusy]=useState(true),[catalogReady,setCatalogReady]=useState(false),[error,setError]=useState('');
  const [search,setSearch]=useState(''),[brand,setBrand]=useState(''),[model,setModel]=useState(''),[category,setCategory]=useState('all'),[sort,setSort]=useState('featured'),[favorites,setFavorites]=useState([]),[cart,setCart]=useState([]),[hydrated,setHydrated]=useState(false);
  const [directPurchase,setDirectPurchase]=useState(null);
  const [requestedProduct,setRequestedProduct]=useState(''),[storeLinkNotice,setStoreLinkNotice]=useState('');
@@ -882,7 +997,7 @@ function Store(){
  const variantMap=useMemo(()=>new Map(variants.map(v=>[v.id,v])),[variants]);
  useEffect(()=>{
   if(Platform.OS!=='web'||typeof window==='undefined')return;
-  try{const u=new globalThis.URL(window.location.href);if(u.searchParams.has('stripe_return')){u.searchParams.delete('stripe_return');window.history.replaceState(null,'',u.href);}else if(u.searchParams.has('product')||u.searchParams.has('q'))heroNavigate(u.href);}catch{}
+  try{const u=new globalThis.URL(window.location.href);if(u.searchParams.has('stripe_return')||u.searchParams.has('wallet_return')){for(const key of ['stripe_return','wallet_return','payment_intent','payment_intent_client_secret','setup_intent','setup_intent_client_secret','redirect_status'])u.searchParams.delete(key);window.history.replaceState(null,'',u.href);}else if(u.searchParams.has('product')||u.searchParams.has('q'))heroNavigate(u.href);}catch{}
  },[]);
  useEffect(()=>{
   if(!requestedProduct||busy)return;
@@ -998,7 +1113,7 @@ function Store(){
   let timer, attempts=0;
   const refreshOrders=async()=>{
    try{
-    const {data,error}=await db.from('orders').select('id,order_number,created_at,status,payment_status,payment_method,total_cents,shipping_carrier,tracking_number,estimated_delivery_at').eq('customer_id',session.user.id).eq('is_test',false).order('created_at',{ascending:false}).limit(50);
+    const {data,error}=await db.from('orders').select('id,order_number,created_at,status,payment_status,payment_method,payment_reference,total_cents,shipping_carrier,tracking_number,estimated_delivery_at').eq('customer_id',session.user.id).eq('is_test',false).order('created_at',{ascending:false}).limit(50);
     if(keep){if(error)setOrderError(error.message);else{setOrderError('');setOrders(data||[]);}}
    }catch(e){if(keep)setOrderError(e.message);}
    finally{if(keep){setOrderLoading(false);if(stripeReturn&&attempts++<10)timer=setTimeout(refreshOrders,3000);}}
@@ -1183,7 +1298,7 @@ function Store(){
  {(selectedCount>100||selectedRows.length>50)&&<Text style={s.notice}>Select a maximum of 100 units across 50 item lines per order.</Text>}
  </>}</>}
  {tab==='checkout'&&(session?<CheckoutScreen key={session.user.id} session={session} cart={checkoutCart} directPurchase={directPurchase} config={checkoutConfig} configBusy={configBusy} configError={configError} refreshConfig={loadCheckoutConfig} goBack={backFromCheckout} goOrders={()=>navigate('account')} onPlaced={finishCheckout} onSubmitBusy={setCheckoutNavigationBusy}/>:<Empty icon="person-outline" title="Sign in to continue" description="You need your Ultra Sneakers account to review and submit an order." button="Sign in" onPress={openCheckout}/>)}
- {tab==='account'&&<><Text style={s.h1}>{heading}</Text>{directPurchase&&!session&&<View style={s.summary}><Text style={s.h2}>Continue your purchase</Text><Text style={s.muted}>{directPurchase.productName} · {directPurchase.sizeLabel?'Size '+directPurchase.sizeLabel+' · ':''}{directPurchase.quantity} item(s)</Text><Text style={s.small}>Sign in to go directly to checkout. Your shopping cart stays unchanged.</Text><Action secondary label="Back to product" onPress={backFromCheckout}/></View>}{!authReady?<ActivityIndicator color={COLORS.red}/>:session?<AccountCenter key={session.user.id} session={session} orders={orders} orderLoading={orderLoading} orderError={orderError} signOut={signOut} authBusy={authBusy} openSupport={()=>setSupportOpen(true)} checkoutConfig={checkoutConfig} initialOrders={stripeReturn}/>:<View style={s.summary}><View style={{flexDirection:'row',alignItems:'center',gap:10}}><Icon name="shield-checkmark-outline" size={26} color={COLORS.red}/><Text style={s.h2}>{register?'Create your account':'Welcome back'}</Text></View>
+ {tab==='account'&&<><Text style={s.h1}>{heading}</Text>{directPurchase&&!session&&<View style={s.summary}><Text style={s.h2}>Continue your purchase</Text><Text style={s.muted}>{directPurchase.productName} · {directPurchase.sizeLabel?'Size '+directPurchase.sizeLabel+' · ':''}{directPurchase.quantity} item(s)</Text><Text style={s.small}>Sign in to go directly to checkout. Your shopping cart stays unchanged.</Text><Action secondary label="Back to product" onPress={backFromCheckout}/></View>}{!authReady?<ActivityIndicator color={COLORS.red}/>:session?<AccountCenter key={session.user.id} session={session} orders={orders} orderLoading={orderLoading} orderError={orderError} signOut={signOut} authBusy={authBusy} openSupport={()=>setSupportOpen(true)} checkoutConfig={checkoutConfig} initialOrders={stripeReturn} initialWallet={walletReturn}/>:<View style={s.summary}><View style={{flexDirection:'row',alignItems:'center',gap:10}}><Icon name="shield-checkmark-outline" size={26} color={COLORS.red}/><Text style={s.h2}>{register?'Create your account':'Welcome back'}</Text></View>
  {!register&&<View style={{flexDirection:'row',gap:8,flexWrap:'wrap'}}><Chip label="Email & password" active={authMode==='password'} onPress={()=>switchAuth('password')} disabled={authBusy}/><Chip label="Email verification code" active={authMode==='otp'} onPress={()=>switchAuth('otp')} disabled={authBusy}/></View>}
  {authMode==='otp'&&!register?<>{otpStage?<><Text style={s.label}>Check your email</Text><Text style={s.muted}>We sent a sign-in email to {otpMail}. Enter the code or open the secure link.</Text><TextInput accessibilityLabel="Verification code" style={s.input} placeholder="Verification code" keyboardType="number-pad" autoComplete="one-time-code" value={otpCode} onChangeText={v=>setOtpCode(v.replace(/[^0-9]/g,'').slice(0,10))} maxLength={10} editable={!authBusy}/><Action label={authBusy?'Verifying…':'Verify and sign in'} icon="shield-checkmark-outline" disabled={authBusy||otpCode.length<6} onPress={verifyEmailCode}/><Action secondary label={authClock<resendAt?'Resend in '+Math.ceil((resendAt-authClock)/1000)+'s':'Resend email'} disabled={authBusy||authClock<resendAt} onPress={sendEmailCode}/><Pressable onPress={()=>{setOtpStage(false);setOtpCode('');setOtpMail('');setResendAt(0);setAuthMsg('');}} disabled={authBusy}><Text style={s.accountSwitch}>Change email</Text></Pressable></>:<><Text style={s.muted}>Sign in with a temporary verification code sent to your registered email.</Text><CheckoutField label="Email" value={email} onChange={setEmail} placeholder="Email address" keyboardType="email-address" autoCapitalize="none" autoComplete="email" disabled={authBusy}/><Action label={authBusy?'Sending…':'Send verification email'} icon="mail-outline" disabled={authBusy||!configured} onPress={sendEmailCode}/></>}</>:<><Text style={s.label}>Email</Text><TextInput style={s.input} placeholder="Email address" placeholderTextColor={COLORS.muted} autoCapitalize="none" keyboardType="email-address" autoComplete="email" value={email} onChangeText={setEmail}/><Text style={s.label}>Password</Text><TextInput style={s.input} placeholder="Password" secureTextEntry placeholderTextColor={COLORS.muted} autoCapitalize="none" autoComplete={register?'new-password':'current-password'} value={password} onChangeText={setPassword}/><Action label={authBusy?'Please wait…':register?'Create account':'Sign in'} disabled={authBusy||!configured||(register&&checkoutConfig?.customer_registration_enabled!==true)} onPress={authenticate}/></>}
  {(register||checkoutConfig?.customer_registration_enabled===true)?<Pressable disabled={authBusy} onPress={()=>{switchAuth('password');setRegister(!register);}}><Text style={s.accountSwitch}>{register?'Already a member? Sign in':'New here? Create an account'}</Text></Pressable>:<Text style={s.small}>{configBusy?'Loading registration settings…':'New account registration is currently unavailable.'}</Text>}</View>}{!!authMsg&&<Text style={s.notice}>{authMsg}</Text>}</>}
