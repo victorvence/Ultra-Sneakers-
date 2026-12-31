@@ -9,7 +9,7 @@ export default function CustomerMessageNotifications({db,userId,onOpenMessage}){
   if(!userId){setItems([]);return;}
   setLoading(true);
   const {data,error:err}=await db.from('customer_message_notifications')
-   .select('id,title,preview,created_at,read_at,message_id')
+   .select('id,created_at,read_at,message_id')
    .eq('customer_id',userId).is('read_at',null).order('created_at',{ascending:false}).limit(50);
   setLoading(false);
   if(err){setError(err.message);return;}
@@ -34,9 +34,8 @@ export default function CustomerMessageNotifications({db,userId,onOpenMessage}){
   {loading&&<ActivityIndicator/>}
   {!!error&&<Text accessibilityRole="alert" style={{color:'#ff9fa9'}}>{error}</Text>}
   <ScrollView style={{maxHeight:420}}>
-   {items.map(item=><Pressable key={item.id} accessibilityRole="button" accessibilityLabel={'Open message: '+item.preview} onPress={()=>open(item)} style={{padding:14,borderBottomWidth:1,borderBottomColor:'#383838',gap:5}}>
-    <Text style={{color:'#fff',fontWeight:'700'}}>{item.title}</Text>
-    <Text style={{color:'#ddd'}} numberOfLines={3}>{item.preview}</Text>
+   {items.map(item=><Pressable key={item.id} accessibilityRole="button" accessibilityLabel="Open new message" onPress={()=>open(item)} style={{padding:14,borderBottomWidth:1,borderBottomColor:'#383838',gap:5}}>
+    <Text style={{color:'#fff',fontWeight:'700'}}>You have a new message</Text>
     <Text style={{color:'#aaa',fontSize:12}}>{new Date(item.created_at).toLocaleString()}</Text>
     <Ionicons name="arrow-forward" size={18} color="#fff"/>
    </Pressable>)}
