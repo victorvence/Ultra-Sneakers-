@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import {isStoreAlert,alertTarget,alertIcon} from './customer-alerts.mjs';
+const id='12345678-1234-4234-aaaa-0123456789ab';
+assert.equal(isStoreAlert({event_key:'message:'+id}),false);
+assert.equal(isStoreAlert({event_key:'paid:'+id}),true);
+assert.equal(isStoreAlert({event_key:'shipped:'+id}),true);
+assert.equal(isStoreAlert({event_key:'tracking:'+id+':fake-track'}),true);
+for(const kind of ['paid','shipped','delivered','tracking']) assert.deepEqual(alertTarget(kind+':'+id),{type:'order',id,kind});
+assert.deepEqual(alertTarget('special_request:'+id),{type:'request',id,kind:'request'});
+assert.equal(alertTarget('message:'+id),null);
+assert.equal(alertTarget('paid:not-a-uuid'),null);
+assert.equal(alertTarget('paid:'+id+'not-separator'),null);
+assert.equal(alertIcon('tracking:'+id+':x'),'location-outline');
+console.log('Separate store alerts and order routes verified');

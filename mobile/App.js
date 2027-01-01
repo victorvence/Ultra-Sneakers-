@@ -9,6 +9,7 @@ import {createClient} from '@supabase/supabase-js';
 import * as Crypto from 'expo-crypto';
 import {ProductReviews,DeliveredReviews,ProductVideo} from './catalog-reviews';
 import CustomerNotificationBell from './customer-notification-bell';
+import CustomerStoreNotifications from './customer-store-notifications';
 import SizeGuide from './size-guide';
 import VisualSearch from './visual-search-ui';
 import PhotoSwipeSurface from './photo-swipe-surface';
@@ -1024,6 +1025,7 @@ const ProductCard=memo(function ProductCard({p,w,isFavorite,onFavorite,onOpen,pr
 function Store(){
  const safeInsets=useSafeAreaInsets();
  const [visualSearchOpen,setVisualSearchOpen]=useState(false);
+ const [storeNotificationsOpen,setStoreNotificationsOpen]=useState(false);
  const [supportOpen,setSupportOpen]=useState(false),[supportContext,setSupportContext]=useState(null),[specialFocus,setSpecialFocus]=useState('');
  const [specialMode,setSpecialMode]=useState('new'),[specialBack,setSpecialBack]=useState('home');
  const [colorRequestOpen,setColorRequestOpen]=useState(false),[pendingColorProduct,setPendingColorProduct]=useState('');
@@ -1426,7 +1428,7 @@ function Store(){
  const cartDock=cartFooterLayout({tab,hasDetail:!!detail,hydrated,cartLines:cart.length,width,platform:Platform.OS,bottomInset:safeInsets.bottom});
  const catalogPull=['home','shop','favorites','bag'].includes(tab);
  const safePullScreen=catalogPull||(tab==='account'&&!!session&&accountPullAllowed)||(tab==='special'&&!!session&&specialPullAllowed);
- const webPullEnabled=!!db&&safePullScreen&&!supportOpen&&!visualSearchOpen&&!quantityLine&&!authBusy&&!navigationLock.current&&(tab==='account'?!orderLoading:!busy);
+ const webPullEnabled=!!db&&safePullScreen&&!supportOpen&&!storeNotificationsOpen&&!visualSearchOpen&&!quantityLine&&!authBusy&&!navigationLock.current&&(tab==='account'?!orderLoading:!busy);
  async function refreshCurrentView(){
   if(!webPullEnabled||pullRunRef.current||navigationLock.current)return;
   pullRunRef.current=true;
@@ -1442,7 +1444,7 @@ function Store(){
   }finally{pullRunRef.current=false;}
  }
  return <SafeAreaView style={[s.safe,cartDock.viewportStyle]} edges={Platform.OS==='web'?['top']:['top','bottom']}><StatusBar style="light"/><View pointerEvents="none" style={StyleSheet.absoluteFill}>{Platform.OS!=='web'&&<><View style={{position:'absolute',width:540,height:540,borderRadius:270,top:-320,left:-150,backgroundColor:'#29496d',opacity:.55}}/><View style={{position:'absolute',width:450,height:450,borderRadius:225,right:-260,top:230,backgroundColor:'#472741',opacity:.48}}/></>}</View>
- <View style={s.header}><Pressable accessibilityRole="button" accessibilityLabel="Ultra Sneakers home" style={s.brandLockup} onPress={()=>navigate('home')}><BrandMark size={44}/><View><Text style={s.wordmark}>ULTRA <Text style={s.red}>SNEAKERS</Text></Text><Text style={s.logoSub}>SNEAKERS & CLOTHING</Text></View></Pressable><View style={{flexDirection:'row',alignItems:'center',gap:6}}><CustomerNotificationBell db={db} userId={session?.user?.id} chatOpen={supportOpen} onOpen={()=>setSupportOpen(true)} renderIcon={()=> <Icon name="chatbubble-ellipses-outline" size={25} color={COLORS.text}/>} /><Pressable accessibilityRole="button" accessibilityLabel={'Shopping cart, '+count+' items'} style={s.headerBag} onPress={()=>navigate('bag')}><GlassNavIcon name="cart"/>{count>0&&<View style={s.countBadge}><Text style={s.countBadgeText}>{count>99?'99+':count}</Text></View>}</Pressable></View></View>
+ <View style={[s.header,width<440&&{paddingHorizontal:width<360?8:10}]}><Pressable accessibilityRole="button" accessibilityLabel="Ultra Sneakers home" style={[s.brandLockup,width<440&&{flex:1,minWidth:0,gap:width<360?4:6}]} onPress={()=>navigate('home')}><BrandMark size={width<360?30:width<440?37:44}/><View style={{minWidth:0,flexShrink:1}}><Text numberOfLines={1} style={[s.wordmark,width<440&&{fontSize:width<360?13:16,letterSpacing:-.45}]}>ULTRA <Text style={s.red}>SNEAKERS</Text></Text><Text numberOfLines={1} style={[s.logoSub,width<440&&{letterSpacing:.6,fontSize:7}]}>SNEAKERS & CLOTHING</Text></View></Pressable><View style={{flexDirection:'row',alignItems:'center',gap:width<440?4:6,flexShrink:0}}><CustomerNotificationBell db={db} userId={session?.user?.id} chatOpen={supportOpen} onOpen={()=>setSupportOpen(true)} renderIcon={()=> <Icon name="chatbubble-ellipses-outline" size={25} color={COLORS.text}/>} /><CustomerStoreNotifications key={session?.user?.id||'guest'} db={db} userId={session?.user?.id} renderIcon={(name,size)=><Icon name={name} size={size} color={COLORS.text}/>} onOpenChange={setStoreNotificationsOpen} onSignIn={()=>{if(navigationLock.current)return false;navigate('account');}} onOpenOrder={(id,number)=>{if(navigationLock.current)return false;setOrderFocus({id,number});navigate('account');}} onOpenRequest={id=>{if(navigationLock.current)return false;setSpecialFocus(id);setSpecialMode('list');setSpecialBack('account');navigate('special');}}/><Pressable accessibilityRole="button" accessibilityLabel={'Shopping cart, '+count+' items'} style={s.headerBag} onPress={()=>navigate('bag')}><GlassNavIcon name="cart"/>{count>0&&<View style={s.countBadge}><Text style={s.countBadgeText}>{count>99?'99+':count}</Text></View>}</Pressable></View></View>
  <KeyboardAvoidingView style={[{flex:1},cartDock.docked&&s.cartScrollArea]} behavior={Platform.OS==='ios'?'padding':undefined}>
  <ScrollView key={tab==='special'?'special-request-scroll':'store-scroll'} ref={scroll} keyboardShouldPersistTaps="handled" refreshControl={Platform.OS==='web'?undefined:<RefreshControl refreshing={tab==='checkout'?configBusy:busy} onRefresh={tab==='checkout'?loadCheckoutConfig:loadCatalog} tintColor={COLORS.red}/>} contentContainerStyle={[s.page,cartDock.docked&&s.cartPage]}>
  {detail?<><Pressable onPress={()=>{setSelectedProduct(null);scroll.current?.scrollTo({y:0,animated:false});}} style={s.back}><Icon name="chevron-back" size={20}/><Text style={s.muted}>Back to {tab==='favorites'?'favorites':'collection'}</Text></Pressable>
