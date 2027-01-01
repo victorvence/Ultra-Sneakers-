@@ -37,3 +37,14 @@ assert.equal(photoForColor(gProduct,gVariants,'Red',a,'unisex'),b);assert.equal(
 g=gallerySelection(gProduct,gVariants,'',{gender:'unisex',color:'Green'},false);assert.equal(g.color,'Green');assert.equal(g.match,null);
 assert.equal(gallerySelection(gProduct,gVariants,'https://unknown.test/no',{},true).match.kind,'invalid');
 console.log('Initial photo, swipe, different color, same-color angle, unlinked reference, and manual color fallback passed.');
+// The requested type is metadata, not a second inventory SKU. Cart identity
+// splits Men/Women/Kids while stock accounting aggregates the variant.
+const mens={id:photoCartKey('v','stock',a,'men'),variantId:'v',kind:'stock',quantity:2,selectedPhotoUrl:a,requestedSizeGroup:'men'};
+const womens={...mens,id:photoCartKey('v','stock',a,'women'),quantity:3,requestedSizeGroup:'women'};
+const kids={...mens,id:photoCartKey('v','stock',a,'kids'),quantity:1,requestedSizeGroup:'kids'};
+assert.equal(new Set([mens.id,womens.id,kids.id]).size,3);
+assert.equal(skuUnits([mens,womens,kids],'v','stock'),6);
+assert.deepEqual(photoCheckoutItems([mens,womens,kids]).map(x=>x.requested_size_group),['kids','men','women']);
+assert.equal(photoCartKey('v','stock',a,''),photoCartKey('v','stock',a));
+assert.equal(photoCheckoutItems([{...mens,requestedSizeGroup:'bogus'}])[0].requested_size_group,undefined);
+console.log('Men, Women, Kids cart identities and aggregate inventory checks passed.');

@@ -1,3 +1,4 @@
+import {sizeGroupValid} from './shoe-size-group.mjs';
 // A gallery photo and the fulfillment SKU are independent. Only an explicit
 // owner mapping or existing variant images may infer a color.
 export const safePhotoUrl=value=>typeof value==='string'&&value.length<=2048&&value.startsWith('https://');
@@ -26,15 +27,15 @@ export function canBuyPhoto(match,variant,confirmed){
  if(!variant||match.kind==='invalid')return false;
  return match.kind==='linked'?match.colors.includes(color(variant)):confirmed===true;
 }
-export function photoCartKey(variantId,kind,uri=''){
- return variantId+':'+kind+(safePhotoUrl(uri)?':photo:'+encodeURIComponent(uri):'');
+export function photoCartKey(variantId,kind,uri='',sizeGroup=''){
+ return variantId+':'+kind+(safePhotoUrl(uri)?':photo:'+encodeURIComponent(uri):'')+(sizeGroupValid(sizeGroup)?':size-group:'+sizeGroup:'');
 }
 export function skuUnits(lines,variantId,kind,exceptId){
  return lines.reduce((n,l)=>n+(l.variantId===variantId&&l.kind===kind&&l.id!==exceptId?Number(l.quantity)||0:0),0);
 }
 export function photoCheckoutItems(rows){
- return rows.map(l=>({variant_id:l.variantId,quantity:l.quantity,fulfillment_type:l.kind,...(safePhotoUrl(l.selectedPhotoUrl)?{selected_photo_url:l.selectedPhotoUrl,...(l.photoReferenceConfirmed===true?{photo_reference_confirmed:true}:{})}:{})}))
-  .sort((a,b)=>(a.variant_id+':'+a.fulfillment_type+':'+(a.selected_photo_url||'')).localeCompare(b.variant_id+':'+b.fulfillment_type+':'+(b.selected_photo_url||'')));
+ return rows.map(l=>({variant_id:l.variantId,quantity:l.quantity,fulfillment_type:l.kind,...(safePhotoUrl(l.selectedPhotoUrl)?{selected_photo_url:l.selectedPhotoUrl,...(l.photoReferenceConfirmed===true?{photo_reference_confirmed:true}:{})}:{}),...(sizeGroupValid(l.requestedSizeGroup)?{requested_size_group:l.requestedSizeGroup}:{})}))
+  .sort((a,b)=>(a.variant_id+':'+a.fulfillment_type+':'+(a.selected_photo_url||'')+':'+(a.requested_size_group||'')).localeCompare(b.variant_id+':'+b.fulfillment_type+':'+(b.selected_photo_url||'')+':'+(b.requested_size_group||'')));
 }
 
 // Reconcile a visible gallery image with the actual inventory. A new image
