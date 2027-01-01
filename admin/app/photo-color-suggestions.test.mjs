@@ -40,3 +40,46 @@ a.deepEqual(mergeDetectedPhotoColors([x,y],{[x]:'Navy Blue'},detected,new Set([x
 a.deepEqual(mergeDetectedPhotoColors([x],{},detected,new Set([x])),{});
 a.deepEqual(mergeDetectedPhotoColors([x],{[x]:'White'},new Map([[y,imageGuess]]),new Set()),{[x]:'White'});
 console.log('Direct automatic assignment, printed-label refinement, manual lock, clear and save snapshots passed.');
+
+// Regression: printed studio labels may be on separate lines, include a
+// language-specific color, or carry the model number beside a colorway.
+const studioLabels=[
+ ['M76584 | CAMEL / MONOGRAM\nCOLOR:\nCOLLECTION:\nCAMEL / CLASSIC MONOGRAM','Camel / Classic Monogram'],
+ ['M76586 | NOIR / MONOGRAM\nOLOR:\nCOL\nNOIR / CLASSIC MONOGRAM','Noir / Classic Monogram'],
+ ['M76585 | OFF-WHITE / MONOGRAM\nCOLOR:\nCC\nOFF-WHITE / CLASSIC MONOGRAM | SI','Off-White / Classic Monogram'],
+ ['M76593 | ROSE PALE / MONOGRAM','Rose Pale / Monogram'],
+ ['COLOR:\nCOLLE!\n; OLIVE KHAKI / MONOGRAM','Olive Khaki / Monogram'],
+ ['M76587 | MIDNIGHT NAVY / MONOGRAM','Midnight Navy / Monogram'],
+ ['| COLOR: CHOCOLATE / DAMIER EBENE |','Chocolate / Damier Ebene'],
+ ['M76589 | BORDEAUX / MONOGRAM','Bordeaux / Monogram'],
+ ['M76592 | GRAPHITE / ECLIPSE','Graphite / Monogram Eclipse'],
+ ['COLOR:\nCOLLECTION:\nECRU / CLASSIC MONOGRAM','Ecru / Classic Monogram'],
+];
+for(const [label,expected] of studioLabels)a.equal(labelSuggestion(label)?.name,expected);
+a.equal(labelSuggestion('M76584 | CAMEL / MONOGRAM',['Brown'])?.name,'Camel / Monogram');
+a.equal(labelSuggestion('M76585 | OFF-WHITE / MONOGRAM',['White'])?.name,'Off-White / Monogram');
+a.equal(labelSuggestion('COLOR:\nCOLLECTION:\nSIGNATURE ACCESSORIES'),null);
+const {capPixelSuggestion}=await import('./photo-color-suggestions.mjs');
+function studioCap(crown,brim){
+ const width=112,height=84,rgba=new Uint8ClampedArray(width*height*4);
+ for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+  const px=x/width,py=y/height;
+  const c=px>.34&&px<.79&&py>.21&&py<.58?crown:px>.22&&px<.65&&py>.57&&py<.78?brim:[201,207,210];
+  rgba.set([...c,255],(y*width+x)*4);
+ }
+ return [rgba,width,height];
+}
+const capColors=[
+ [[162,127,90],[102,82,70],'Tan / Brown'],
+ [[31,31,33],[108,89,77],'Black / Brown'],
+ [[220,214,203],[98,79,67],'Off White / Brown'],
+ [[226,198,194],[102,82,72],'Baby Pink / Brown'],
+ [[108,103,76],[99,81,69],'Olive Green / Brown'],
+ [[42,50,72],[96,79,68],'Navy Blue / Brown'],
+ [[87,62,53],[112,87,76],'Brown'],
+ [[108,39,49],[98,78,66],'Burgundy / Brown'],
+ [[78,78,81],[78,79,83],'Dark Gray'],
+ [[217,208,193],[103,84,72],'Off White / Brown'],
+];
+for(const [crown,brim,expected] of capColors)a.equal(capPixelSuggestion(...studioCap(crown,brim))?.name,expected);
+console.log('Studio colorway labels and separate cap crown/brim color analysis passed.');

@@ -175,11 +175,11 @@ export function CatalogEditor({section="all"}){
   const source=Promise.resolve(file);
   // Fast pixel estimate appears immediately; printed-label OCR refines it if
   // it can read a color name. Both run on-device and neither creates inventory.
-  const pixels=source.then(async f=>{const mod=await import('./photo-color-browser.mjs');return mod.suggestPixels(f,inventoryColors);})
+  const pixels=source.then(async f=>{const mod=await import('./photo-color-browser.mjs');return mod.suggestPixels(f,inventoryColors,kind);})
    .then(guess=>{if(guess)applyGuess(guess);}).catch(()=>{});
   const printed=ocrQueue.current.catch(()=>{}).then(async()=>{
    if(signal.aborted||manualPhotoColors.current.has(url))return;
-   try{const f=await source,mod=await import('./photo-color-browser.mjs');const guess=await mod.suggestPrintedColor(f,inventoryColors,signal);if(guess)applyGuess(guess);}catch{}
+   try{const f=await source,mod=await import('./photo-color-browser.mjs');const guess=await mod.suggestPrintedColor(f,inventoryColors,signal,kind);if(guess)applyGuess(guess);}catch{}
   });
   ocrQueue.current=printed;
   const job=Promise.allSettled([pixels,printed]).then(()=>{update({reading:false});if(jobs.get(url)===job)jobs.delete(url);});
