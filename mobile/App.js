@@ -15,6 +15,7 @@ import PhotoSwipeSurface from './photo-swipe-surface';
 import WebPullRefresh from './web-pull-refresh';
 import {cartFooterLayout} from './cart-footer-layout.mjs';
 import {boundedPhotoIndex} from './photo-swipe.mjs';
+import {catalogPhotos,photoMatch,photoEligibleVariants,canBuyPhoto,photoCartKey,skuUnits,photoCheckoutItems,safePhotoUrl} from './catalog-photo-choice.mjs';
 import {getCatalog,getProductVariants,getCartVariants,cartVariantKey,matchesAvailability} from './catalog-api.mjs';
 import {editorKind,inCatalogSection,catalogSections,sectionNames,sizesForKind} from './catalog-sections.mjs';
 import SpecialRequests,{SpecialRequestCard,SpecialRequestsSummary} from './special-requests';
@@ -40,7 +41,7 @@ const firstImage=p=>imageURLs(p)[0];
 const sizeSort=(a,b,kind)=>{const sizes=sizesForKind(kind).map(x=>x.toUpperCase()),x=sizes.indexOf(String(a).toUpperCase()),y=sizes.indexOf(String(b).toUpperCase());return x!==y&&(x>=0||y>=0)?(x<0?Infinity:x)-(y<0?Infinity:y):String(a).localeCompare(String(b),'en',{numeric:true});};
 const videoURLs=p=>Array.isArray(p?.video_urls)?p.video_urls.filter(u=>typeof u==='string'&&u.startsWith('https://')):[];
 const unique=items=>[...new Set(items.filter(x=>typeof x==='string'&&x.trim()))];
-const cartKey=(variantId,kind)=>variantId+':'+kind;
+const cartKey=photoCartKey;
 const cleanLabel=value=>typeof value==='string'?value.trim().replace(/\s+/g,' '):'';
 const categoryKey=value=>cleanLabel(value).toLowerCase();
 const productModel=p=>cleanLabel(p.model)||cleanLabel(p.name);
@@ -202,7 +203,7 @@ const deliveryDate=value=>{
  return Number.isNaN(d.getTime())?'':d.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'});
 };
 const checkoutSource=Platform.OS==='ios'?'ios':Platform.OS==='android'?'android':'website';
-const checkoutItems=rows=>rows.map(l=>({variant_id:l.variantId,quantity:l.quantity,fulfillment_type:l.kind})).sort((a,b)=>(a.variant_id+':'+a.fulfillment_type).localeCompare(b.variant_id+':'+b.fulfillment_type));
+const checkoutItems=photoCheckoutItems;
 const checkoutError=e=>e?.decline_code==='insufficient_funds'?'Insufficient funds. Choose another card or payment method and try again.':e?.code==='processing_error'?'Your card could not be processed. Try another card or contact your bank if this continues.':String(e?.message||'Unable to complete this action. Please try again.').slice(0,300);
 const stripeMethod=v=>['card','apple_pay','google_pay','Credit / Debit Card','Apple Pay','Google Pay'].includes(v);
 const stripeEndpoint=()=>URL.replace(/\/$/,'')+'/functions/v1/stripe-checkout';
@@ -661,7 +662,7 @@ function CheckoutScreen({session,cart,config,configBusy,configError,refreshConfi
   <Text style={s.h1}>Checkout</Text>
   <View style={s.checkoutProgress}><View style={s.progressDot}/><Text style={s.label}>Delivery & payment</Text><View style={s.progressLine}/><Text style={[s.small,quote&&{color:COLORS.green}]}>Review</Text></View>
   <View style={s.summary}><View style={s.sectionRow}><Text style={s.h2}>Your account</Text><Icon name="shield-checkmark-outline" color={COLORS.green}/></View><Text style={s.muted}>{session?.user?.email}</Text><Text style={s.small}>{cart.reduce((n,l)=>n+l.quantity,0)} item(s) in this order</Text></View>
-  {directPurchase&&<View style={s.summary}><Text style={s.h2}>Buy Now selection</Text><Text style={s.productName}>{directPurchase.productName}</Text><Text style={s.muted}>{[directPurchase.gender,directPurchase.color,directPurchase.sizeLabel?'Size '+directPurchase.sizeLabel:null].filter(Boolean).join(' · ')}</Text><Text style={s.small}>{directPurchase.quantity} × {directPurchase.kind==='preorder'?'Pre-order':'In stock'} · Your saved cart is unchanged.</Text></View>}
+  {directPurchase&&<View style={s.summary}><Text style={s.h2}>Buy Now selection</Text>{safePhotoUrl(directPurchase.selectedPhotoUrl)&&<View style={s.photoChoicePreview}><ProductImage uri={directPurchase.selectedPhotoUrl} style={s.photoChoiceThumbnail}/><Text style={s.small}>Selected photo</Text></View>}<Text style={s.productName}>{directPurchase.productName}</Text><Text style={s.muted}>{[directPurchase.gender,directPurchase.color,directPurchase.sizeLabel?'Size '+directPurchase.sizeLabel:null].filter(Boolean).join(' · ')}</Text><Text style={s.small}>{directPurchase.quantity} × {directPurchase.kind==='preorder'?'Pre-order':'In stock'} · Your saved cart is unchanged.</Text></View>}
   {configBusy&&!config&&<View style={s.checkoutLoading}><ActivityIndicator color={COLORS.red}/><Text style={s.muted}>Loading store settings…</Text></View>}
   {!!configError&&<View style={s.summary}><Text style={s.notice}>{configError}</Text><Action secondary label="Reload checkout settings" disabled={configBusy||formDisabled} onPress={refreshConfig}/></View>}
   {!!config&&config.maintenance_mode&&<Text style={s.notice}>{config.maintenance_message||'The store is under maintenance.'}</Text>}
@@ -697,7 +698,7 @@ function CheckoutScreen({session,cart,config,configBusy,configError,refreshConfi
   {!!retryOrder&&<View style={s.summary}><Text style={s.h2}>Retry payment</Text><Text style={s.notice}>Order {retryOrder.order_number||''} is saved but unpaid. Choose another card or wallet below. No new order will be created.</Text></View>}
   {!!quote&&<View style={[s.summary,s.reviewCard]}>
    <View style={s.sectionRow}><Text style={s.h2}>Order review</Text><Icon name="checkmark-circle-outline" color={COLORS.green}/></View>
-   {quote.items.map((l,i)=><View style={s.reviewItem} key={l.variant_id+':'+l.fulfillment_type+':'+i}><View style={{flex:1,gap:3}}><Text style={s.productName}>{l.product_name}</Text><Text style={s.small}>{[l.gender,l.color,l.size_label?'Size '+l.size_label:null].filter(Boolean).join(' · ')}</Text><Text style={[s.small,{color:l.fulfillment_type==='preorder'?COLORS.amber:COLORS.green}]}>{l.quantity} × {l.fulfillment_type==='preorder'?'Pre-order':'In stock'}</Text></View><Text style={s.moneyValue}>{checkoutMoney(l.unit_price_cents*l.quantity,quote.currency)}</Text></View>)}
+   {quote.items.map((l,i)=><View style={s.reviewItem} key={l.variant_id+':'+l.fulfillment_type+':'+i}>{safePhotoUrl(l.selected_photo_url)&&<ProductImage uri={l.selected_photo_url} style={s.photoChoiceThumbnail}/>}<View style={{flex:1,gap:3}}><Text style={s.productName}>{l.product_name}</Text>{l.selected_photo_url&&<Text style={s.small}>Selected photo</Text>}<Text style={s.small}>{[l.gender,l.color,l.size_label?'Size '+l.size_label:null].filter(Boolean).join(' · ')}</Text><Text style={[s.small,{color:l.fulfillment_type==='preorder'?COLORS.amber:COLORS.green}]}>{l.quantity} × {l.fulfillment_type==='preorder'?'Pre-order':'In stock'}</Text></View><Text style={s.moneyValue}>{checkoutMoney(l.unit_price_cents*l.quantity,quote.currency)}</Text></View>)}
    <View style={s.checkoutDivider}/>
    <MoneyRow label="Subtotal" value={quote.subtotal_cents} currency={quote.currency}/>
    <MoneyRow label="Shipping" value={quote.shipping_cents} currency={quote.currency}/>
@@ -1051,6 +1052,7 @@ function Store(){
  const [directPurchase,setDirectPurchase]=useState(null);
  const [requestedProduct,setRequestedProduct]=useState(''),[storeLinkNotice,setStoreLinkNotice]=useState('');
  const [bagFilter,setBagFilter]=useState('all'),[quantityLine,setQuantityLine]=useState(null),[bagSummaryOpen,setBagSummaryOpen]=useState(false);
+ const [selectedPhotoUrl,setSelectedPhotoUrl]=useState(''),[photoReferenceConfirmed,setPhotoReferenceConfirmed]=useState(false);
  const [selectedProduct,setSelectedProduct]=useState(null),[photo,setPhoto]=useState(0),[gender,setGender]=useState(''),[color,setColor]=useState(''),[variantId,setVariantId]=useState(''),[fulfillment,setFulfillment]=useState('stock'),[quantity,setQuantity]=useState(1),[detailMsg,setDetailMsg]=useState('');
  const [session,setSession]=useState(null),[authReady,setAuthReady]=useState(!db),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[register,setRegister]=useState(false),[authBusy,setAuthBusy]=useState(false),[authMsg,setAuthMsg]=useState('');
  const [authMode,setAuthMode]=useState('password'),[otpStage,setOtpStage]=useState(false),[otpCode,setOtpCode]=useState(''),[otpMail,setOtpMail]=useState(''),[resendAt,setResendAt]=useState(0),[authClock,setAuthClock]=useState(Date.now());
@@ -1101,13 +1103,18 @@ function Store(){
  const cartError=cartCurrent&&cartResult.status==='error'?cartResult.message:'';
  const variantMap=useMemo(()=>new Map((cartReady?cartResult?.rows||[]:[]).map(v=>[v.id,v])),[cartReady,cartResult]);
 
- const genderOptions=unique(options.map(v=>v.gender));
- const colorOptions=unique(options.filter(v=>!gender||v.gender===gender).map(v=>v.color));
- const sizeOptions=options.filter(v=>(!gender||v.gender===gender)&&(!color||v.color===color)).sort((a,b)=>sizeSort(a.size_label,b.size_label,editorKind(detail)));
- const chosen=options.find(v=>v.id===variantId);
- const detailImages=unique([...(chosen?.product_id===detail?.id?imageURLs(chosen):[]),...imageURLs(detail)]);
+ const selectedPhotoMatch=useMemo(()=>selectedPhotoUrl?photoMatch(detail,options,selectedPhotoUrl):null,[selectedPhotoUrl,detail,options]);
+ const eligibleOptions=photoEligibleVariants(options,selectedPhotoMatch);
+ const genderOptions=unique(eligibleOptions.map(v=>v.gender));
+ const colorOptions=unique(eligibleOptions.filter(v=>!gender||v.gender===gender).map(v=>v.color));
+ const sizeOptions=(selectedPhotoUrl&&colorOptions.length&&!color?[]:eligibleOptions.filter(v=>(!gender||v.gender===gender)&&(!color||v.color===color))).sort((a,b)=>sizeSort(a.size_label,b.size_label,editorKind(detail)));
+ const chosen=sizeOptions.find(v=>v.id===variantId);
+ const detailImages=useMemo(()=>catalogPhotos(detail,options),[detail,options]);
+ const viewedPhotoUrl=detailImages[boundedPhotoIndex(photo,detailImages.length)];
+ const photoReady=canBuyPhoto(selectedPhotoMatch,chosen,photoReferenceConfirmed);
+ const photoSelectionFields=selectedPhotoUrl?{selectedPhotoUrl,photoReferenceConfirmed}:{};
  const cartRows=cart.map(l=>({ ...l,p:productMap.get(l.productId),v:variantMap.get(l.variantId) }));
- const validRow=l=>!!l.p&&!!l.v&&l.v.product_id===l.productId&&(l.kind==='preorder'?l.v.allow_preorder:l.quantity<=l.v.stock);
+ const validRow=l=>!!l.p&&!!l.v&&l.v.product_id===l.productId&&(l.kind==='preorder'?l.v.allow_preorder&&skuUnits(cart.filter(r=>r.selected!==false),l.variantId,l.kind)<=99:l.quantity<=l.v.stock&&skuUnits(cart.filter(r=>r.selected!==false),l.variantId,l.kind)<=l.v.stock);
  const selectedCart=useMemo(()=>cart.filter(l=>l.selected!==false),[cart]);
  const checkoutCart=useMemo(()=>directPurchase?[directPurchase]:selectedCart,[directPurchase,selectedCart]);
  const selectedRows=cartRows.filter(l=>l.selected!==false),otherRows=cartRows.filter(l=>l.selected===false);
@@ -1120,7 +1127,7 @@ function Store(){
  const visibleBagRows=bagFilter==='selected'?selectedRows:bagFilter==='unselected'?otherRows:bagFilter==='shipping'?freeRows:bagFilter==='stock'?stockRows:bagFilter==='preorder'?preorderRows:cartRows;
  const visibleSelected=visibleBagRows.filter(l=>l.selected!==false),visibleOther=visibleBagRows.filter(l=>l.selected===false);
  const quantityRow=cartRows.find(l=>l.id===quantityLine);
- const quantityLimit=quantityRow?.p?available(quantityRow.v,quantityRow.kind):0;
+ const quantityLimit=quantityRow?.p?available(quantityRow.v,quantityRow.kind,skuUnits(cart,quantityRow.variantId,quantityRow.kind,quantityRow.id)):0;
  const canCheckout=hydrated&&catalogReady&&cartReady&&!busy&&!error&&authReady&&selectedCount>0&&selectedCount<=100&&selectedRows.length<=50&&selectedRows.every(validRow);
  const bagCurrency=checkoutConfig?.currency||'USD';
  const bagMoney=n=>checkoutMoney(n,bagCurrency);
@@ -1155,10 +1162,14 @@ function Store(){
   getProductVariants(db,id).then(rows=>{
    if(!keep||!mounted.current)return;
    const valid=rows.filter(v=>v.product_id===id);
-   const g=gender&&valid.some(v=>v.gender===gender)?gender:unique(valid.map(v=>v.gender))[0]||'';
-   const c=color&&valid.some(v=>(!g||v.gender===g)&&v.color===color)?color:unique(valid.filter(v=>!g||v.gender===g).map(v=>v.color))[0]||'';
+   const match=selectedPhotoUrl?photoMatch(productMap.get(id),valid,selectedPhotoUrl):null;
+   const eligible=photoEligibleVariants(valid,match);
+   const g=gender&&eligible.some(v=>v.gender===gender)?gender:unique(eligible.map(v=>v.gender))[0]||'';
+   const cs=unique(eligible.filter(v=>!g||v.gender===g).map(v=>v.color));
+   const c=cs.includes(color)?color:selectedPhotoUrl?(match.kind==='linked'&&cs.length===1?cs[0]:''):(cs[0]||'');
    setGender(g);setColor(c);
-   if(!valid.some(v=>v.id===variantId&&(!g||v.gender===g)&&(!c||v.color===c)))setVariantId('');
+   if(selectedPhotoUrl&&match.kind==='reference'&&c!==color)setPhotoReferenceConfirmed(false);
+   if(!eligible.some(v=>v.id===variantId&&(!g||v.gender===g)&&(!c||v.color===c))||(selectedPhotoUrl&&cs.length&&!c))setVariantId('');
    setDetailResult({id,version,attempt,status:'ready',rows:valid});
   }).catch(e=>{if(keep&&mounted.current)setDetailResult({id,version,attempt,status:'error',rows:[],message:e.message||'Unable to load sizes.'});});
   return()=>{keep=false;};
@@ -1242,9 +1253,9 @@ function Store(){
   navigate('checkout');
  }
  function buyNow(){
-  if(navigationLock.current||!detail||!chosen||chosen.product_id!==detail.id||!detailReady||!hydrated||!catalogReady||!authReady||busy||error||!Number.isSafeInteger(quantity)||quantity<1||quantity>available(chosen,fulfillment))return;
+  if(navigationLock.current||!detail||!chosen||!photoReady||chosen.product_id!==detail.id||!detailReady||!hydrated||!catalogReady||!authReady||busy||error||!Number.isSafeInteger(quantity)||quantity<1||quantity>available(chosen,fulfillment))return;
   // An independent order draft: never add, select, remove, or change existing cart lines.
-  setDirectPurchase({id:cartKey(chosen.id,fulfillment),productId:detail.id,variantId:chosen.id,kind:fulfillment,quantity,productName:detail.name,gender:chosen.gender,color:chosen.color,sizeLabel:chosen.size_label,origin:tab});
+  setDirectPurchase({id:cartKey(chosen.id,fulfillment,selectedPhotoUrl),productId:detail.id,variantId:chosen.id,kind:fulfillment,quantity,productName:detail.name,gender:chosen.gender,color:chosen.color,sizeLabel:chosen.size_label,origin:tab,...photoSelectionFields});
   if(!session?.user?.id){checkoutRedirect.current=true;navigate('account',true);}else navigate('checkout');
  }
  function buyPrivateOffer(offer){
@@ -1256,7 +1267,7 @@ function Store(){
   if(navigationLock.current)return;
   const line=directPurchase;checkoutRedirect.current=false;setDirectPurchase(null);
   if(line.privateOffer){setSpecialMode('list');setSpecialBack('account');navigate('special');return;}
-  setTab(line.origin==='checkout'?'shop':line.origin);setSelectedProduct(line.productId);setDetailRequest(v=>v+1);setVariantId(line.variantId);setGender(line.gender||'');setColor(line.color||'');setQuantity(line.quantity);setFulfillment(line.kind);setDetailMsg('');scroll.current?.scrollTo({y:0,animated:false});
+  setTab(line.origin==='checkout'?'shop':line.origin);setSelectedPhotoUrl(line.selectedPhotoUrl||'');setPhotoReferenceConfirmed(line.photoReferenceConfirmed===true);setSelectedProduct(line.productId);setDetailRequest(v=>v+1);setVariantId(line.variantId);setGender(line.gender||'');setColor(line.color||'');setQuantity(line.quantity);setFulfillment(line.kind);setDetailMsg('');scroll.current?.scrollTo({y:0,animated:false});
  }
  function setCheckoutNavigationBusy(value){navigationLock.current=value;}
  async function finishCheckout(uid){
@@ -1270,25 +1281,36 @@ function Store(){
   catch{return false;}
  }
  const openProduct=useCallback(p=>{
-  setSelectedProduct(p.id);setPhoto(0);setGender('');setColor('');setVariantId('');setQuantity(1);setFulfillment('stock');setDetailMsg('');setDetailRequest(v=>v+1);scroll.current?.scrollTo({y:0,animated:false});
+  setSelectedProduct(p.id);setPhoto(0);setSelectedPhotoUrl('');setPhotoReferenceConfirmed(false);setGender('');setColor('');setVariantId('');setQuantity(1);setFulfillment('stock');setDetailMsg('');setDetailRequest(v=>v+1);scroll.current?.scrollTo({y:0,animated:false});
  },[]);
- function changeGender(g){setPhoto(0);setGender(g);setColor(unique(options.filter(v=>v.gender===g).map(v=>v.color))[0]||'');setVariantId('');setQuantity(1);setDetailMsg('');}
- function changeColor(c){setPhoto(0);setColor(c);setVariantId('');setQuantity(1);setDetailMsg('');}
- function chooseVariant(v){setPhoto(0);setVariantId(v.id);setFulfillment(v.stock>0?'stock':'preorder');setQuantity(1);setDetailMsg('');}
+ function choosePhoto(){
+  if(!detailReady||!viewedPhotoUrl)return;
+  const match=photoMatch(detail,options,viewedPhotoUrl);
+  if(match.kind==='invalid'){setDetailMsg('This photo is not linked to an available color. Please choose another photo or request this version.');return;}
+  const eligible=photoEligibleVariants(options,match);
+  const g=eligible.some(v=>v.gender===gender)?gender:unique(eligible.map(v=>v.gender))[0]||'';
+  const cs=unique(eligible.filter(v=>!g||v.gender===g).map(v=>v.color));
+  setSelectedPhotoUrl(viewedPhotoUrl);setPhotoReferenceConfirmed(false);setGender(g);setColor(match.kind==='linked'&&cs.length===1?cs[0]:'');setVariantId('');setQuantity(1);setDetailMsg('');
+ }
+ function clearPhotoChoice(){setSelectedPhotoUrl('');setPhotoReferenceConfirmed(false);setColor(unique(options.filter(v=>!gender||v.gender===gender).map(v=>v.color))[0]||'');setVariantId('');setQuantity(1);setDetailMsg('');}
+ function changeGender(g){if(!selectedPhotoUrl)setPhoto(0);setGender(g);const cs=unique(eligibleOptions.filter(v=>v.gender===g).map(v=>v.color));setColor(selectedPhotoUrl?(selectedPhotoMatch?.kind==='linked'&&cs.length===1?cs[0]:''):(cs[0]||''));setPhotoReferenceConfirmed(false);setVariantId('');setQuantity(1);setDetailMsg('');}
+ function changeColor(c){if(!selectedPhotoUrl)setPhoto(0);setColor(c);setPhotoReferenceConfirmed(false);setVariantId('');setQuantity(1);setDetailMsg('');}
+ function chooseVariant(v){if(!selectedPhotoUrl){const i=detailImages.indexOf(imageURLs(v)[0]);setPhoto(i>=0?i:0);}setVariantId(v.id);setFulfillment(v.stock>0?'stock':'preorder');setQuantity(1);setDetailMsg('');}
+ function requestPhotoVersion(){setSpecialFocus('');setSpecialMode('new');setSpecialBack(tab==='shop'?'shop':'home');navigate('special');}
  const favorite=useCallback(id=>setFavorites(old=>old.includes(id)?old.filter(x=>x!==id):[...old,id]),[]);
  function available(v,kind,existing=0){if(!v)return 0;if(kind==='preorder')return v.allow_preorder?Math.max(0,99-existing):0;return Math.max(0,Math.min(99,Number(v.stock)||0)-existing);}
  function addToCart(){
-  if(!detail||!chosen||chosen.product_id!==detail.id||!catalogReady||!detailReady||busy||error||!hydrated)return setDetailMsg('Select an available size first.');
-  const key=cartKey(chosen.id,fulfillment),existing=cart.find(l=>l.id===key)?.quantity||0;
+  if(!detail||!chosen||!photoReady||chosen.product_id!==detail.id||!catalogReady||!detailReady||busy||error||!hydrated)return setDetailMsg('Select an available size and confirm your photo first.');
+  const key=cartKey(chosen.id,fulfillment,selectedPhotoUrl),existing=skuUnits(cart,chosen.id,fulfillment);
   if(quantity>available(chosen,fulfillment,existing))return setDetailMsg('This quantity is not available. Select a smaller quantity.');
-  setCart(rows=>{const old=rows.find(l=>l.id===key);return old?rows.map(l=>l.id===key?{...l,quantity:l.quantity+quantity,selected:true}:l):[...rows,{id:key,productId:detail.id,variantId:chosen.id,kind:fulfillment,quantity,selected:true}];});
+  setCart(rows=>{const old=rows.find(l=>l.id===key);return old?rows.map(l=>l.id===key?{...l,quantity:l.quantity+quantity,selected:true}:l):[...rows,{id:key,productId:detail.id,variantId:chosen.id,kind:fulfillment,quantity,selected:true,...photoSelectionFields}];});
   setDetailMsg('Added to your cart.');
  }
  function toggleBagLine(id){setCart(old=>old.map(l=>l.id===id?{...l,selected:l.selected===false}:l));}
  function toggleAllBag(){setCart(old=>{const select=old.some(l=>l.selected===false);return old.map(l=>({...l,selected:select}));});}
  function removeBagLine(id){setCart(old=>old.filter(l=>l.id!==id));if(quantityLine===id)setQuantityLine(null);}
  function setBagQuantity(l,value){
-  if(!l||!l.p||!Number.isSafeInteger(value)||value<1||value>available(l.v,l.kind))return;
+  if(!l||!l.p||!Number.isSafeInteger(value)||value<1||value>available(l.v,l.kind,skuUnits(cart,l.variantId,l.kind,l.id)))return;
   setCart(old=>old.map(x=>x.id===l.id?{...x,quantity:value}:x));setQuantityLine(null);
  }
  function bagCheck(checked,onPress,label,mixed=false){
@@ -1299,10 +1321,10 @@ function Store(){
   return <View key={l.id} style={[s.bagItem,checked&&s.bagItemSelected]}>
    <View style={s.bagItemMain}>
     {bagCheck(checked,()=>toggleBagLine(l.id),'Select '+(l.p?.name||'item'))}
-    <Pressable accessibilityRole="button" accessibilityLabel={'View '+(l.p?.name||'product')} disabled={!l.p} onPress={()=>openProduct(l.p)}><ProductImage uri={firstImage(l.p)} style={s.bagPhoto}/></Pressable>
+    <Pressable accessibilityRole="button" accessibilityLabel={'View '+(l.p?.name||'product')} disabled={!l.p} onPress={()=>openProduct(l.p)}><ProductImage uri={safePhotoUrl(l.selectedPhotoUrl)?l.selectedPhotoUrl:firstImage(l.p)} style={s.bagPhoto}/></Pressable>
     <View style={s.bagItemInfo}>
      <View style={s.bagItemTop}><View style={{flex:1,gap:0}}><Text style={s.brandLabel}>{l.p?.brand||'ULTRA SNEAKERS'}</Text><Text numberOfLines={2} style={s.productName}>{l.p?.name||(catalogReady?'Product unavailable':'Loading product…')}</Text></View><Pressable accessibilityRole="button" accessibilityLabel={'Remove '+(l.p?.name||'item')} onPress={()=>removeBagLine(l.id)} style={s.bagRemove}><Icon name="trash-outline" color={COLORS.muted} size={20}/></Pressable></View>
-     <Text style={s.small}>{l.v?[l.v.gender,l.v.color,l.v.size_label?'Size '+l.v.size_label:null].filter(Boolean).join(' · '):cartReady?'Variant unavailable':'Checking size and color…'}</Text>
+     <Text style={s.small}>{l.v?[l.v.gender,l.v.color,l.v.size_label?'Size '+l.v.size_label:null,l.selectedPhotoUrl?'Photo selected':null].filter(Boolean).join(' · '):cartReady?'Variant unavailable':'Checking size and color…'}</Text>
      <View style={s.bagBadges}>{shipsFree(l)&&<View style={s.bagFreeTag}><Icon name="checkmark" size={13} color={COLORS.green}/><Text style={s.bagFreeText}>Free shipping</Text></View>}<Text style={[s.bagStatus,{color:l.kind==='preorder'?COLORS.amber:COLORS.green}]}>{l.kind==='preorder'?'Pre-order':'In stock'}</Text></View>
      <View style={s.sectionRow}><View style={{flexShrink:1}}><Text style={s.bagLinePrice}>{l.p?bagMoney(l.p.price_cents*l.quantity):'—'}</Text>{l.quantity>1&&l.p&&<Text style={s.small}>{bagMoney(l.p.price_cents)} each</Text>}</View>
       <Pressable accessibilityRole="button" accessibilityLabel={'Change quantity for '+(l.p?.name||'item')+', '+l.quantity} onPress={()=>setQuantityLine(l.id)} disabled={!catalogReady||!cartReady||busy||!l.p||available(l.v,l.kind)<1} style={[s.bagQuantity,(!catalogReady||!cartReady||busy||!l.p||available(l.v,l.kind)<1)&&s.disabled]}><Text style={s.label}>{l.quantity}</Text><Icon name="chevron-down" size={16} color={COLORS.muted}/></Pressable></View>
@@ -1380,17 +1402,20 @@ function Store(){
  {detail?<><Pressable onPress={()=>{setSelectedProduct(null);scroll.current?.scrollTo({y:0,animated:false});}} style={s.back}><Icon name="chevron-back" size={20}/><Text style={s.muted}>Back to {tab==='favorites'?'favorites':'collection'}</Text></Pressable>
  <View style={s.detailPhotoWrap}><ProductGallery key={detail.id} images={detailImages} photo={photo} setPhoto={setPhoto} name={detail.name}/><Pressable accessibilityRole="button" accessibilityLabel="Toggle favorite" style={s.heart} onPress={()=>favorite(detail.id)}><Icon name={favorites.includes(detail.id)?'heart':'heart-outline'} color={favorites.includes(detail.id)?COLORS.red:COLORS.text}/></Pressable></View>
  {detailImages.length>1&&<ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.thumbnails}>{detailImages.map((uri,i)=><Pressable accessibilityRole="button" accessibilityLabel={'View photo '+(i+1)} accessibilityState={{selected:i===photo}} key={uri+i} onPress={()=>setPhoto(i)} style={[s.thumbnail,i===photo&&s.chipActive]}><ProductImage uri={uri} style={s.thumbImage}/></Pressable>)}</ScrollView>}
+ {detailImages.length>0&&<View style={s.photoChoicePanel}><View style={s.sectionRow}><Text style={s.label}>Choose the exact photo</Text>{selectedPhotoUrl&&<Pressable accessibilityRole="button" onPress={clearPhotoChoice}><Text style={s.red}>Clear selection</Text></Pressable>}</View>{selectedPhotoUrl&&<View style={s.photoChoicePreview}><ProductImage uri={selectedPhotoUrl} style={s.photoChoiceThumbnail}/><View style={{flex:1,gap:3}}><Text style={s.label}>Selected photo {detailImages.indexOf(selectedPhotoUrl)>=0?'#'+(detailImages.indexOf(selectedPhotoUrl)+1):''}</Text><Text style={[s.small,{color:selectedPhotoMatch?.kind==='linked'?COLORS.green:COLORS.amber}]}>{selectedPhotoMatch?.kind==='linked'?(selectedPhotoMatch.colors.length===1?'Color matched: '+(selectedPhotoMatch.colors[0]||'One color'):'Choose one of the linked colors below'):selectedPhotoMatch?.kind==='reference'?'Reference only — select and confirm the color below.':'This photo is no longer available for ordering.'}</Text></View><Icon name="checkmark-circle-outline" color={COLORS.red} size={24}/></View>}<Action secondary icon="camera-outline" label={selectedPhotoUrl===viewedPhotoUrl?'This photo is selected':'Use this photo'} disabled={!detailReady||!viewedPhotoUrl||selectedPhotoUrl===viewedPhotoUrl} onPress={choosePhoto}/>{!selectedPhotoUrl&&<Text style={s.small}>Browse the gallery, then choose the photo you want to attach to your order.</Text>}</View>}
  {videoURLs(detail).length>0&&<View style={s.summary}><Text style={s.h2}>Product videos</Text>{videoURLs(detail).map(uri=><ProductVideo key={uri} uri={uri}/>)}</View>}
  <Text style={s.small}>{[detail.brand||'ULTRA SNEAKERS',detail.category].filter(Boolean).join(' · ')}</Text><Text style={s.detailTitle}>{detail.name}</Text><Text style={s.detailPrice}>{CASH(detail.price_cents)}</Text><View style={s.shippingPanel}><Icon name="car-outline" size={21} color={COLORS.green}/><Text style={[s.muted,{flex:1}]}>{detail.shipping_included?'Shipping included in product price':'Shipping calculated at checkout'}</Text></View>
  {genderOptions.length>0&&<><Text style={s.label}>Category</Text><View style={s.chips}>{genderOptions.map(g=><Chip key={g} label={g} active={gender===g} onPress={()=>changeGender(g)}/>)}</View></>}
- {colorOptions.length>0&&<><Text style={s.label}>Color</Text><View style={s.chips}>{colorOptions.map(c=><Chip key={c} label={c} active={color===c} onPress={()=>changeColor(c)}/>)}</View></>}
+ {selectedPhotoUrl&&selectedPhotoMatch?.kind==='linked'&&colorOptions.length===1?<Text style={s.muted}>Color: {colorOptions[0]} · Matched to your photo</Text>:colorOptions.length>0&&<><Text style={s.label}>Color{selectedPhotoUrl&&selectedPhotoMatch?.kind==='reference'?' (required for unlinked photo)':''}</Text><View style={s.chips}>{colorOptions.map(c=><Chip key={c} label={c} active={color===c} onPress={()=>changeColor(c)}/>)}</View></>}
+ {selectedPhotoUrl&&selectedPhotoMatch?.kind==='reference'&&<View style={s.photoChoicePanel}><Text style={s.small}>This photo has no verified color link. The selected color controls fulfillment; the image will be attached as a reference for the store. If you are unsure, open a special request and upload a screenshot of this photo.</Text><Action secondary label={photoReferenceConfirmed?'Photo and color confirmed':'Confirm photo and color'} disabled={photoReferenceConfirmed||(colorOptions.length>0&&!color)} icon="checkmark-circle-outline" onPress={()=>setPhotoReferenceConfirmed(true)}/><Pressable accessibilityRole="button" onPress={requestPhotoVersion}><Text style={s.red}>Open special request ›</Text></Pressable></View>}
+ {selectedPhotoUrl&&selectedPhotoMatch?.kind==='invalid'&&<Action secondary label="Open special request" onPress={requestPhotoVersion}/>}
  <View style={s.sectionRow}><Text style={s.label}>Size</Text><SizeGuide key={detail.id} product={detail} gender={gender} selectedSize={chosen?.size_label} availableSizes={sizeOptions.map(v=>v.size_label)}/></View><View style={s.chips}>{sizeOptions.map(v=><Chip key={v.id} label={v.size_label||'One size'} active={variantId===v.id} disabled={!(v.stock>0||v.allow_preorder)} onPress={()=>chooseVariant(v)}/>)}</View>
  {!detailReady&&!detailError&&<View style={s.sectionRow}><ActivityIndicator color={COLORS.red}/><Text style={s.muted}>Loading available sizes and colors…</Text></View>}
  {!!detailError&&<View style={s.summary}><Text style={s.notice}>{detailError}</Text><Action secondary label="Retry sizes" onPress={()=>setDetailRequest(v=>v+1)}/></View>}
- {detailReady&&!sizeOptions.length&&<Text style={s.muted}>No variants available for this selection.</Text>}
+ {detailReady&&!sizeOptions.length&&<Text style={s.muted}>{selectedPhotoUrl&&colorOptions.length>0&&!color?'Choose a color to see available sizes.':'No variants available for this selection.'}</Text>}
  {chosen&&<><Text style={s.label}>Availability</Text><View style={s.chips}>{chosen.stock>0&&<Chip label="In stock" active={fulfillment==='stock'} onPress={()=>{setFulfillment('stock');setQuantity(1);setDetailMsg('');}}/>}{chosen.allow_preorder&&<Chip label="Pre-order" active={fulfillment==='preorder'} onPress={()=>{setFulfillment('preorder');setQuantity(1);setDetailMsg('');}}/>}</View>{fulfillment==='preorder'&&<Text style={s.muted}>Estimated pre-order lead time: {chosen.preorder_delivery_days||'—'} days.</Text>}<Text style={s.label}>Quantity</Text>{counter(quantity,()=>{setQuantity(n=>Math.max(1,n-1));setDetailMsg('');},()=>{setQuantity(n=>n+1);setDetailMsg('');},quantity<available(chosen,fulfillment),quantity>1)}</>}
  <View style={s.sectionRow}><Text style={s.label}>Item subtotal</Text><Text style={s.detailPrice}>{CASH(detail.price_cents*quantity)}</Text></View>
- <View style={{flexDirection:'row',gap:10}}><View style={{flex:1,minWidth:0}}><Action secondary label="Add to Cart" icon="cart-outline" disabled={!chosen||!detailReady||!catalogReady||busy||!!error||!hydrated||quantity>available(chosen,fulfillment,cart.find(l=>l.id===cartKey(chosen?.id,fulfillment))?.quantity||0)} onPress={addToCart}/></View><View style={{flex:1,minWidth:0}}><Action label="Buy Now" icon="flash-outline" disabled={!chosen||!detailReady||!catalogReady||!!error||!hydrated||!authReady||busy||quantity>available(chosen,fulfillment)} onPress={buyNow}/></View></View>
+ <View style={{flexDirection:'row',gap:10}}><View style={{flex:1,minWidth:0}}><Action secondary label="Add to Cart" icon="cart-outline" disabled={!chosen||!photoReady||!detailReady||!catalogReady||busy||!!error||!hydrated||quantity>available(chosen,fulfillment,skuUnits(cart,chosen?.id,fulfillment))} onPress={addToCart}/></View><View style={{flex:1,minWidth:0}}><Action label="Buy Now" icon="flash-outline" disabled={!chosen||!photoReady||!detailReady||!catalogReady||!!error||!hydrated||!authReady||busy||quantity>available(chosen,fulfillment)} onPress={buyNow}/></View></View>
  {!!detailMsg&&<Text style={[s.notice,detailMsg.startsWith('Added')&&{color:COLORS.green}]}>{detailMsg}</Text>}
  {detailMsg.startsWith('Added')&&<Action secondary label="View shopping cart" onPress={()=>navigate('bag')}/>}
  <ProductReviews key={detail.id} db={db} productId={detail.id}/>
@@ -1442,6 +1467,9 @@ function Store(){
 export default function App(){return <SafeAreaProvider><Store/></SafeAreaProvider>;}
 
 const s=StyleSheet.create({
+ photoChoicePanel:{...crystalSurface,borderRadius:12,borderColor:COLORS.line,borderWidth:1,padding:10,gap:8,backgroundColor:COLORS.card},
+ photoChoicePreview:{flexDirection:'row',alignItems:'center',gap:9},
+ photoChoiceThumbnail:{width:62,height:58,borderRadius:7,backgroundColor:COLORS.media,flexShrink:0},
  bagTitleRow:{flexDirection:'row',alignItems:'center',gap:8},
  bagShopLink:{flexDirection:'row',alignItems:'center',gap:6,padding:10},
  bagShopText:{fontSize:14,fontWeight:'700',color:COLORS.red},
