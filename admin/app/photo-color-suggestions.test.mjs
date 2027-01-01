@@ -28,3 +28,15 @@ a.deepEqual(planProductActivation(true,false,true,true,[{stock:1}]),{active:true
 a.deepEqual(planProductActivation(true,false,true,true,[{stock:0,allow_preorder:true,preorder_delivery_days:15}]),{active:true,waiting:false});
 a.deepEqual(planProductActivation(true,true,true,false,[]),{active:true,waiting:false});
 console.log('Photo color suggestion, map preservation and safe draft activation passed.');
+
+const {preferredPhotoGuess,mergeDetectedPhotoColors}=await import('./photo-color-suggestions.mjs');
+const imageGuess={name:'Brown',source:'visual'},labelGuess={name:'Brown / Gold',source:'label'};
+a.deepEqual(preferredPhotoGuess(imageGuess,labelGuess),labelGuess);
+a.equal(preferredPhotoGuess(labelGuess,imageGuess),labelGuess);
+a.equal(preferredPhotoGuess(null,{name:'',source:'visual'}),null);
+const detected=new Map([[x,labelGuess],[y,imageGuess]]);
+a.deepEqual(mergeDetectedPhotoColors([x,y],{},detected,new Set()),{[x]:'Brown / Gold',[y]:'Brown'});
+a.deepEqual(mergeDetectedPhotoColors([x,y],{[x]:'Navy Blue'},detected,new Set([x])),{[x]:'Navy Blue',[y]:'Brown'});
+a.deepEqual(mergeDetectedPhotoColors([x],{},detected,new Set([x])),{});
+a.deepEqual(mergeDetectedPhotoColors([x],{[x]:'White'},new Map([[y,imageGuess]]),new Set()),{[x]:'White'});
+console.log('Direct automatic assignment, printed-label refinement, manual lock, clear and save snapshots passed.');

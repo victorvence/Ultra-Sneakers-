@@ -118,3 +118,22 @@ export function planProductActivation(requested,wasPublished,existing,loaded,var
  const ready=existing&&loaded&&variants.some(v=>Number(v.stock)>0||v.allow_preorder===true&&Number(v.preorder_delivery_days)>0);
  return {active:!!ready,waiting:!ready};
 }
+
+// A printed label may refine an earlier visual estimate. A late visual
+// estimate must never replace a better printed-label reading.
+export function preferredPhotoGuess(previous,next){
+ if(!normalizeColor(next?.name)||!['visual','label'].includes(next?.source))return previous||null;
+ if(previous?.source==='label'&&next.source==='visual')return previous;
+ return {...next,name:normalizeColor(next.name)};
+}
+// Save from the latest completed analysis rather than a potentially stale
+// render snapshot. Explicit manual choices (including clearing a color) win.
+export function mergeDetectedPhotoColors(images,map,detected,manual){
+ const result=cleanPhotoMap(images,map);
+ for(const url of images||[]){
+  if(manual.has(url))continue;
+  const guess=detected.get(url);
+  if(normalizeColor(guess?.name))result[url]=normalizeColor(guess.name);
+ }
+ return cleanPhotoMap(images,result);
+}
