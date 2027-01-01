@@ -2,14 +2,15 @@ import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {ActivityIndicator,Image,Modal,Platform,Pressable,ScrollView,StyleSheet,Text,TextInput,View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import * as Crypto from 'expo-crypto';
+import {shoeSizeGroups,sizeGroupValid,sizeGroupLabel,isShoeProduct,formatRequestedSize} from './shoe-size-group.mjs';
 const bucket='special-requests-private';
 const mimeExt={'image/jpeg':'jpg','image/png':'png','image/webp':'webp','image/heic':'heic','image/heif':'heif'};
 const alpha=['XXS','XS','S','M','L','XL','2XL','3XL','4XL','5XL','6XL','7XL','8XL'];
 const uniq=a=>[...new Set(a.filter(Boolean))];
 function orderedSizes(rows){return uniq(rows.map(v=>v.size_label)).sort((a,b)=>{const ai=alpha.indexOf(a.toUpperCase()),bi=alpha.indexOf(b.toUpperCase());return ai>=0&&bi>=0?ai-bi:String(a).localeCompare(String(b),'en',{numeric:true});});}
 function Btn({label,onPress,disabled=false,secondary=false}){return <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress} style={[s.button,secondary&&s.secondary,disabled&&{opacity:.45}]}><Text style={s.buttonText}>{label}</Text></Pressable>;}
-export default function ColorRequest({db,product,variants,ready,session,initialGender,initialSize,onSignIn,onClose,onSent,renderIcon}){
- const uid=session?.user?.id;
+export default function ColorRequest({db,product,variants,ready,session,initialGender,initialSize,initialSizeGroup,onSignIn,onClose,onSent,renderIcon}){
+ const uid=session?.user?.id;const shoes=isShoeProduct(product);const [sizeGroup,SG]=useState(initialSizeGroup||'');const groupReady=!shoes||sizeGroupValid(sizeGroup);
  const [file,F]=useState(null),[preview,P]=useState(''),[previewFailed,PF]=useState(false),[gender,G]=useState(initialGender||''),[size,S]=useState(initialSize||''),[color,C]=useState(''),[note,N]=useState(''),[expanded,X]=useState(false),[busy,B]=useState(false),[error,E]=useState('');
  const picker=useRef(null),locked=useRef(false),attempt=useRef(null),mounted=useRef(true);
  const genders=useMemo(()=>uniq(variants.map(v=>v.gender)),[variants]);
@@ -23,17 +24,17 @@ export default function ColorRequest({db,product,variants,ready,session,initialG
   const clear=()=>{if(picker.current===input)picker.current=null;input.remove();};input.onchange=()=>{const f=input.files?.[0];clear();if(!f)return;if(!mimeExt[f.type]||f.size<1||f.size>10485760){E('Choose a JPG, PNG, WebP, HEIC or HEIF photo under 10 MB.');return;}E('');F(f);};input.addEventListener('cancel',clear,{once:true});input.click();
  }
  async function send(){
-  if(!uid||!ready||!file||!sizes.includes(size)||locked.current||!product?.id)return;
+  if(!uid||!ready||!file||!sizes.includes(size)||!groupReady||locked.current||!product?.id)return;
   locked.current=true;B(true);E('');
   try{
-   const payload={product:product.id,gender,size,color:color.trim(),note:note.trim()};
+   const payload={product:product.id,gender,size,sizeGroup:shoes?sizeGroup:null,color:color.trim(),note:note.trim()};
    const key=JSON.stringify(payload);let a=attempt.current;
    if(!a||a.key!==key||a.file!==file){
     if(a?.path&&!a.completed)void db.storage.from(bucket).remove([a.path]).catch(()=>{});
     const id=Crypto.randomUUID();a={id,key,file,path:uid+'/'+id+'.'+mimeExt[file.type],uploaded:false,completed:false};attempt.current=a;
    }
    if(!a.uploaded){const {error}=await db.storage.from(bucket).upload(a.path,file,{contentType:file.type,upsert:false});if(error&&String(error.statusCode)!=='409'&&!/already exists|duplicate|resource already exists/i.test(error.message||''))throw error;a.uploaded=true;}
-   const {data,error}=await db.rpc('submit_product_color_request',{p_request_id:a.id,p_product_id:product.id,p_gender:gender,p_size_label:size,p_photo_path:a.path,p_color:payload.color,p_note:payload.note});
+   const {data,error}=await db.rpc('submit_product_color_request_v2',{p_request_id:a.id,p_product_id:product.id,p_gender:gender,p_size_label:size,p_photo_path:a.path,p_color:payload.color,p_note:payload.note,p_size_group:payload.sizeGroup});
    if(error)throw error;if(data!==a.id)throw Error('The request could not be confirmed. Retry without changing the details.');
    a.completed=true;if(mounted.current)onSent(a.id);
   }catch(e){if(mounted.current)E(e?.message||'Unable to send your color request. Please try again.');}
@@ -45,10 +46,10 @@ export default function ColorRequest({db,product,variants,ready,session,initialG
   <View style={s.card}><View style={s.product}>{product.image_urls?.[0]&&<Image source={{uri:product.image_urls[0]}} resizeMode="contain" style={s.thumb}/>}<View style={{flex:1,minWidth:0}}><Text style={s.muted}>{product.brand}</Text><Text style={s.heading}>{product.name}</Text><Text style={s.rose}>COLOR REQUEST</Text></View></View><Text style={s.muted}>Can’t find the color you want? Show us the exact version. We’ll check availability and send you a personal quote in chat.</Text></View>
   {!uid?<View style={s.card}><Text style={s.heading}>Sign in to request a color</Text><Text style={s.muted}>Your photo and conversation stay private to your account.</Text><Btn label="Sign in" onPress={onSignIn}/></View>:<>
   <View style={s.card}><Text style={s.heading}>Reference photo <Text style={s.rose}>*</Text></Text><View style={s.preview}>{preview&&!previewFailed?<Image accessibilityLabel="Your color reference photo" source={{uri:preview}} resizeMode="contain" onError={()=>PF(true)} style={{width:'100%',height:'100%'}}/>:<>{renderIcon('camera-outline',38)}<Text style={s.muted}>{file?'Photo attached · '+file.name:'Take a photo or choose from your gallery'}</Text></>}</View><View style={s.row}><View style={{flex:1}}><Btn label="Take photo" disabled={busy} onPress={()=>choose(true)}/></View><View style={{flex:1}}><Btn label="Gallery" secondary disabled={busy} onPress={()=>choose(false)}/></View></View>{file&&<Pressable accessibilityRole="button" disabled={busy} onPress={()=>F(null)}><Text style={s.rose}>Remove photo</Text></Pressable>}</View>
-  <View style={s.card}><Text style={s.heading}>Your size <Text style={s.rose}>*</Text></Text>{!ready?<><ActivityIndicator color="#ff9db4"/><Text style={s.muted}>Loading product sizes…</Text></>:<>{genders.length>1&&<View style={s.chips}>{genders.map(g=><Pressable key={g} accessibilityRole="button" accessibilityState={{selected:g===gender}} disabled={busy} onPress={()=>{G(g);S('');X(false);}} style={[s.chip,g===gender&&s.selected]}><Text style={s.buttonText}>{g}</Text></Pressable>)}</View>}<Pressable accessibilityRole="button" accessibilityLabel={'Requested size: '+(size||'Select size')} accessibilityState={{expanded}} disabled={busy||!sizes.length} style={s.sizeRow} onPress={()=>X(!expanded)}><Text style={s.buttonText}>{size||'Select size'}</Text>{renderIcon(expanded?'chevron-up':'chevron-down',20)}</Pressable>{expanded&&<View style={s.chips}>{sizes.map(v=><Pressable accessibilityRole="button" accessibilityState={{selected:v===size}} key={v} disabled={busy} style={[s.chip,v===size&&s.selected]} onPress={()=>{S(v);X(false);}}><Text style={s.buttonText}>{v}</Text></Pressable>)}</View>}</>}</View>
+  <View style={s.card}><Text style={s.heading}>Your size <Text style={s.rose}>*</Text></Text>{!ready?<><ActivityIndicator color="#ff9db4"/><Text style={s.muted}>Loading product sizes…</Text></>:<>{genders.length>1&&<View style={s.chips}>{genders.map(g=><Pressable key={g} accessibilityRole="button" accessibilityState={{selected:g===gender}} disabled={busy} onPress={()=>{G(g);S('');X(false);}} style={[s.chip,g===gender&&s.selected]}><Text style={s.buttonText}>{g}</Text></Pressable>)}</View>}{shoes&&<View style={{gap:5}}><Text style={s.heading}>US shoe size type</Text><View style={s.chips}>{shoeSizeGroups.map(([key,label])=><Pressable key={key} accessibilityRole="button" accessibilityState={{selected:sizeGroup===key}} disabled={busy} onPress={()=>SG(key)} style={[s.chip,sizeGroup===key&&s.selected]}><Text style={s.buttonText}>{label}</Text></Pressable>)}</View></View>}<Pressable accessibilityRole="button" accessibilityLabel={'Requested size: '+(size||'Select size')} accessibilityState={{expanded}} disabled={busy||!sizes.length} style={s.sizeRow} onPress={()=>X(!expanded)}><Text style={s.buttonText}>{size?formatRequestedSize(size,shoes?sizeGroup:null).replace(/^Size /,''):'Select size'}</Text>{renderIcon(expanded?'chevron-up':'chevron-down',20)}</Pressable>{expanded&&<View style={s.chips}>{sizes.map(v=><Pressable accessibilityRole="button" accessibilityState={{selected:v===size}} key={v} disabled={busy} style={[s.chip,v===size&&s.selected]} onPress={()=>{S(v);X(false);}}><Text style={s.buttonText}>{v}</Text></Pressable>)}</View>}</>}</View>
   <View style={s.card}><Text style={s.heading}>Color details (optional)</Text><TextInput accessibilityLabel="Requested color name" value={color} onChangeText={C} maxLength={100} editable={!busy} placeholder="e.g. Pink and white" placeholderTextColor="#aabbd2" style={s.input}/><TextInput accessibilityLabel="Additional request details" value={note} onChangeText={N} maxLength={2000} editable={!busy} placeholder="Anything else we should know?" placeholderTextColor="#aabbd2" multiline style={[s.input,{minHeight:70,textAlignVertical:'top'}]}/></View>
   {!!error&&<Text accessibilityLiveRegion="polite" style={s.error}>{error}</Text>}
-  <Btn label={busy?'Sending request…':'Send Color Request'} disabled={busy||!file||!sizes.includes(size)||!ready} onPress={send}/>
+  <Btn label={busy?'Sending request…':'Send Color Request'} disabled={busy||!file||!sizes.includes(size)||!ready||!groupReady} onPress={send}/>
   <Text style={[s.muted,{textAlign:'center'}]}>No payment now. You can buy after Ultra Sneakers confirms availability and price. Your reference photo will be posted in your private chat.</Text>
   </>}
   </ScrollView></SafeAreaView></Modal>;
