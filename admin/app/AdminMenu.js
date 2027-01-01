@@ -14,6 +14,7 @@ const supabase = createClient(
 
 const modules = [
   { icon: '💬', name: 'Customer Messages', path: '/messages', ready: true },
+  { icon: '🔎', name: 'Special Requests', path: '/special-requests', ready: true },
   { icon: '▦', name: 'Dashboard', path: '/dashboard', ready: true },
   { icon: '📦', name: 'Products', path: '/', ready: true },
   { icon: '👕', name: 'Clothing', path: '/clothing', ready: true },
