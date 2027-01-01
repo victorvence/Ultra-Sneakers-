@@ -1,5 +1,5 @@
 import 'react-native-url-polyfill/auto';
-import React,{useEffect,useState,useMemo,useRef} from 'react';
+import React,{useEffect,useState,useMemo,useRef,useCallback,memo} from 'react';
 import {ActivityIndicator,Alert,AppState,Image,Modal,KeyboardAvoidingView,Linking,Platform,Pressable,RefreshControl,ScrollView,StyleSheet,Text,TextInput,View,useWindowDimensions} from 'react-native';
 import {SafeAreaProvider,SafeAreaView,useSafeAreaInsets} from 'react-native-safe-area-context';
 import {StatusBar} from 'expo-status-bar';
@@ -10,6 +10,7 @@ import * as Crypto from 'expo-crypto';
 import {ProductReviews,DeliveredReviews,ProductVideo} from './catalog-reviews';
 import CustomerNotificationBell from './customer-notification-bell';
 import SizeGuide from './size-guide';
+import {getCatalog,getProductVariants,getCartVariants,cartVariantKey,matchesAvailability} from './catalog-api.mjs';
 import {editorKind,inCatalogSection,catalogSections,sectionNames,sizesForKind} from './catalog-sections.mjs';
 import SpecialRequests,{SpecialRequestCard,SpecialRequestsSummary} from './special-requests';
 
@@ -65,15 +66,6 @@ function categoryOptions(values){
  return [...result].map(([key,label])=>({key,label}));
 }
 
-async function allRows(makeQuery){
- const result=[];
- for(let from=0;;from+=500){
-  const {data,error}=await makeQuery().range(from,from+499);
-  if(error)throw error;
-  result.push(...(data||[]));
-  if(!data||data.length<500)return result;
- }
-}
 const WEB_ICONS={
  belt:'M2 8h20v8H2z M8 7h8v10H8z M10 10h4v4h-4z M16 12h3 M5 12h.01 M20 12h.01',
  close:'M6 6l12 12M18 6L6 18',
@@ -162,10 +154,16 @@ function BrandTile({label,brandKey='',active,onPress,compact=false}){
   <Text style={[s.brandTileLabel,active&&s.red]} numberOfLines={2}>{label}</Text>
  </Pressable>;
 }
-function ProductImage({uri,style}){
+function ProductImage({uri,style,cardPriority=null}){
  const [failed,fail]=useState(false);
  useEffect(()=>fail(false),[uri]);
- return uri&&!failed?<Image source={{uri}} style={style} resizeMode="contain" onError={()=>fail(true)}/>:<View style={[style,s.noImage]}><Icon name="image-outline" size={30} color={COLORS.muted}/><Text style={s.small}>Photo unavailable</Text></View>;
+ if(uri&&!failed){
+  // Keep the original image URL and exact contain layout. Only cards below
+  // the initial rows are lazy-decoded on web; native/details remain unchanged.
+  if(Platform.OS==='web'&&cardPriority!==null)return React.createElement('img',{src:uri,alt:'',loading:cardPriority?'eager':'lazy',decoding:'async',fetchPriority:cardPriority?'high':'auto',style:{...StyleSheet.flatten(style),display:'block',objectFit:'contain'},onError:()=>fail(true)});
+  return <Image source={{uri}} style={style} resizeMode="contain" onError={()=>fail(true)}/>;
+ }
+ return <View style={[style,s.noImage]}><Icon name="image-outline" size={30} color={COLORS.muted}/><Text style={s.small}>Photo unavailable</Text></View>;
 }
 function ProductGallery({images,photo,setPhoto,name}){
  const [open,O]=useState(false);
@@ -991,6 +989,15 @@ function AccountCenter({session,orders,orderLoading,orderError,signOut,authBusy,
  {!!notice&&<Text style={s.notice}>{notice}</Text>}</View>;
 }
 
+const ProductCard=memo(function ProductCard({p,w,isFavorite,onFavorite,onOpen,priority}){
+  const hasStock=p.has_stock,hasPre=p.has_preorder;
+  return <View style={[s.productCard,{width:w}]}>
+   <Pressable accessibilityRole="button" accessibilityLabel={'View '+p.name} onPress={()=>onOpen(p)} style={s.productPhotoWrap}><ProductImage uri={firstImage(p)} style={s.productPhoto} cardPriority={priority}/></Pressable>
+   <Pressable accessibilityRole="button" accessibilityLabel={isFavorite?'Remove from favorites':'Add to favorites'} style={s.heart} onPress={()=>onFavorite(p.id)}><Icon name={isFavorite?'heart':'heart-outline'} color={isFavorite?COLORS.red:COLORS.text}/></Pressable>
+   <Pressable onPress={()=>onOpen(p)} style={s.productText}><Text style={s.brandLabel} numberOfLines={1}>{p.brand||sectionNames[editorKind(p)]}</Text><Text style={s.productName} numberOfLines={2}>{p.name}</Text><Text style={s.price}>{CASH(p.price_cents)}</Text><View style={s.productMeta}><View style={[s.stockDot,{backgroundColor:hasStock?COLORS.green:hasPre?COLORS.amber:COLORS.muted}]}/><Text style={[s.availability,{color:hasStock?COLORS.green:hasPre?COLORS.amber:COLORS.muted}]}>{hasStock?'In stock':hasPre?'Pre-order':'Unavailable'}</Text></View>{p.shipping_included&&<View style={s.productMeta}><Icon name="car-outline" size={14} color={COLORS.muted}/><Text style={s.shippingText}>Shipping included</Text></View>}</Pressable>
+  </View>;
+ });
+
 function Store(){
  const safeInsets=useSafeAreaInsets();
  const [supportOpen,setSupportOpen]=useState(false),[supportContext,setSupportContext]=useState(null),[specialFocus,setSpecialFocus]=useState('');
@@ -1015,7 +1022,9 @@ function Store(){
  const {width}=useWindowDimensions();
  const [stripeReturn]=useState(()=>{try{return Platform.OS==='web'&&['success','cancel'].includes(new globalThis.URL(window.location.href).searchParams.get('stripe_return'));}catch{return false;}});
  const [walletReturn]=useState(()=>{try{return Platform.OS==='web'&&new globalThis.URL(window.location.href).searchParams.has('wallet_return');}catch{return false;}});
- const [tab,setTab]=useState(stripeReturn||walletReturn?'account':'home'),[products,setProducts]=useState([]),[variants,setVariants]=useState([]),[busy,setBusy]=useState(true),[catalogReady,setCatalogReady]=useState(false),[error,setError]=useState('');
+ const [tab,setTab]=useState(stripeReturn||walletReturn?'account':'home'),[products,setProducts]=useState([]),[busy,setBusy]=useState(true),[catalogReady,setCatalogReady]=useState(false),[error,setError]=useState('');
+ const [catalogVersion,setCatalogVersion]=useState(0),[detailRequest,setDetailRequest]=useState(0),[cartRequest,setCartRequest]=useState(0);
+ const [detailResult,setDetailResult]=useState(null),[cartResult,setCartResult]=useState(null);
  const [search,setSearch]=useState(''),[brand,setBrand]=useState(''),[model,setModel]=useState(''),[category,setCategory]=useState('all'),[sort,setSort]=useState('featured'),[favorites,setFavorites]=useState([]),[cart,setCart]=useState([]),[hydrated,setHydrated]=useState(false);
  const [directPurchase,setDirectPurchase]=useState(null);
  const [requestedProduct,setRequestedProduct]=useState(''),[storeLinkNotice,setStoreLinkNotice]=useState('');
@@ -1029,7 +1038,7 @@ function Store(){
  const loadSequence=useRef(0),configSequence=useRef(0),mounted=useRef(true),scroll=useRef(null);
  const checkoutRedirect=useRef(false),navigationLock=useRef(false),currentUserRef=useRef(null);
  const productMap=useMemo(()=>new Map(products.map(p=>[p.id,p])),[products]);
- const variantMap=useMemo(()=>new Map(variants.map(v=>[v.id,v])),[variants]);
+
  useEffect(()=>{
   if(Platform.OS!=='web'||typeof window==='undefined')return;
   try{const u=new globalThis.URL(window.location.href);if(u.searchParams.has('stripe_return')||u.searchParams.has('wallet_return')){for(const key of ['stripe_return','wallet_return','payment_intent','payment_intent_client_secret','setup_intent','setup_intent_client_secret','redirect_status'])u.searchParams.delete(key);window.history.replaceState(null,'',u.href);}else if(u.searchParams.has('product')||u.searchParams.has('q'))heroNavigate(u.href);}catch{}
@@ -1042,7 +1051,7 @@ function Store(){
   if(!p){setStoreLinkNotice('This advertised product is no longer available. Explore the current collection.');return;}
   setStoreLinkNotice('');openProduct(p);
  },[requestedProduct,busy,catalogReady,productMap,error]);
- const variantsByProduct=useMemo(()=>{const m=new Map();for(const v of variants){if(!m.has(v.product_id))m.set(v.product_id,[]);m.get(v.product_id).push(v);}return m;},[variants]);
+
  const brands=useMemo(()=>categoryOptions(['Nike','Adidas','Louis Vuitton','Alo Yoga','lululemon',...products.map(p=>p.brand).sort((a,b)=>String(a||'').localeCompare(String(b||'')))]),[products]);
  const models=useMemo(()=>brand?categoryOptions(products.filter(p=>categoryKey(p.brand)===brand).map(productModel).sort((a,b)=>a.localeCompare(b,'en',{numeric:true}))):[],[products,brand]);
  const chosenBrand=brands.find(b=>b.key===brand)?.label||'';
@@ -1052,21 +1061,28 @@ function Store(){
  function clearCatalogFilters(){setBrand('');setModel('');setSearch('');setCategory('all');setSort('featured');}
  const catalog=useMemo(()=>{
   const matches=products.filter(p=>{
-   const rows=variantsByProduct.get(p.id)||[];
-   const includesGender=(v,g)=>[g,'unisex'].includes(String(v.gender||'').toLowerCase());
-   const matching=category==='all'||(catalogSections.includes(category)?inCatalogSection(p,category):rows.some(v=>category==='men'?includesGender(v,'men'):category==='women'?includesGender(v,'women'):category==='stock'?v.stock>0:category==='preorder'&&v.allow_preorder));
+   const matching=category==='all'||(catalogSections.includes(category)?inCatalogSection(p,category):matchesAvailability(p,category));
    return matching&&(!brand||categoryKey(p.brand)===brand)&&(!model||categoryKey(productModel(p))===model)&&[p.name,p.brand,p.model,p.category,p.product_type].some(x=>String(x||'').toLowerCase().includes(search.trim().toLowerCase()));
   });
   return sort==='low'?matches.sort((a,b)=>a.price_cents-b.price_cents):sort==='high'?matches.sort((a,b)=>b.price_cents-a.price_cents):matches;
- },[products,variantsByProduct,brand,model,search,category,sort]);
+ },[products,brand,model,search,category,sort]);
  const heroProduct=products.find(firstImage);
  const count=cart.reduce((n,l)=>n+l.quantity,0);
  const detail=productMap.get(selectedProduct);
- const options=variantsByProduct.get(selectedProduct)||[];
+ const detailCurrent=detailResult?.id===selectedProduct&&detailResult?.version===catalogVersion&&detailResult?.attempt===detailRequest;
+ const detailReady=detailCurrent&&detailResult.status==='ready';
+ const detailError=detailCurrent&&detailResult.status==='error'?detailResult.message:'';
+ const options=detailReady?detailResult.rows:[];
+ const cartKeyForLookup=useMemo(()=>cartVariantKey(cart),[cart]);
+ const cartCurrent=cartResult?.key===cartKeyForLookup&&cartResult?.version===catalogVersion&&cartResult?.attempt===cartRequest;
+ const cartReady=cart.length===0||cartCurrent&&cartResult.status==='ready';
+ const cartError=cartCurrent&&cartResult.status==='error'?cartResult.message:'';
+ const variantMap=useMemo(()=>new Map((cartReady?cartResult?.rows||[]:[]).map(v=>[v.id,v])),[cartReady,cartResult]);
+
  const genderOptions=unique(options.map(v=>v.gender));
  const colorOptions=unique(options.filter(v=>!gender||v.gender===gender).map(v=>v.color));
  const sizeOptions=options.filter(v=>(!gender||v.gender===gender)&&(!color||v.color===color)).sort((a,b)=>sizeSort(a.size_label,b.size_label,editorKind(detail)));
- const chosen=variantMap.get(variantId);
+ const chosen=options.find(v=>v.id===variantId);
  const detailImages=unique([...(chosen?.product_id===detail?.id?imageURLs(chosen):[]),...imageURLs(detail)]);
  const cartRows=cart.map(l=>({ ...l,p:productMap.get(l.productId),v:variantMap.get(l.variantId) }));
  const validRow=l=>!!l.p&&!!l.v&&l.v.product_id===l.productId&&(l.kind==='preorder'?l.v.allow_preorder:l.quantity<=l.v.stock);
@@ -1083,7 +1099,7 @@ function Store(){
  const visibleSelected=visibleBagRows.filter(l=>l.selected!==false),visibleOther=visibleBagRows.filter(l=>l.selected===false);
  const quantityRow=cartRows.find(l=>l.id===quantityLine);
  const quantityLimit=quantityRow?.p?available(quantityRow.v,quantityRow.kind):0;
- const canCheckout=hydrated&&catalogReady&&!busy&&authReady&&selectedCount>0&&selectedCount<=100&&selectedRows.length<=50&&selectedRows.every(validRow);
+ const canCheckout=hydrated&&catalogReady&&cartReady&&!busy&&!error&&authReady&&selectedCount>0&&selectedCount<=100&&selectedRows.length<=50&&selectedRows.every(validRow);
  const bagCurrency=checkoutConfig?.currency||'USD';
  const bagMoney=n=>checkoutMoney(n,bagCurrency);
  const paymentNames=(checkoutConfig?.payment_methods||[]).map(m=>m?.name).filter(Boolean);
@@ -1105,16 +1121,35 @@ function Store(){
   const run=++loadSequence.current;
   setBusy(true);setError('');
   try{
-   const [p,v]=await Promise.all([
-    allRows(()=>db.from('products').select('id,name,brand,model,active,price_cents,image_urls,shipping_included,shipping_cost_cents,product_type,category,video_urls').eq('active',true).order('name').order('id')),
-    allRows(()=>db.from('product_variants').select('id,product_id,gender,color,size_label,stock,allow_preorder,preorder_delivery_days,image_urls').order('id'))
-   ]);
+   const p=await getCatalog(db);
    if(!mounted.current||run!==loadSequence.current)return;
-   const activeIds=new Set(p.map(row=>row.id));
-   setProducts(p);setVariants(v.filter(row=>activeIds.has(row.product_id)));setCatalogReady(true);
+   setProducts(p);setCatalogVersion(v=>v+1);setCatalogReady(true);
   }catch(e){if(mounted.current&&run===loadSequence.current)setError(e.message||'Unable to load the catalog.');}
   finally{if(mounted.current&&run===loadSequence.current)setBusy(false);}
  }
+ useEffect(()=>{
+  if(!db||!catalogReady||!selectedProduct)return;
+  let keep=true;const id=selectedProduct,version=catalogVersion,attempt=detailRequest;
+  setDetailResult({id,version,attempt,status:'loading',rows:[]});
+  getProductVariants(db,id).then(rows=>{
+   if(!keep||!mounted.current)return;
+   const valid=rows.filter(v=>v.product_id===id);
+   const g=gender&&valid.some(v=>v.gender===gender)?gender:unique(valid.map(v=>v.gender))[0]||'';
+   const c=color&&valid.some(v=>(!g||v.gender===g)&&v.color===color)?color:unique(valid.filter(v=>!g||v.gender===g).map(v=>v.color))[0]||'';
+   setGender(g);setColor(c);
+   if(!valid.some(v=>v.id===variantId&&(!g||v.gender===g)&&(!c||v.color===c)))setVariantId('');
+   setDetailResult({id,version,attempt,status:'ready',rows:valid});
+  }).catch(e=>{if(keep&&mounted.current)setDetailResult({id,version,attempt,status:'error',rows:[],message:e.message||'Unable to load sizes.'});});
+  return()=>{keep=false;};
+ },[selectedProduct,catalogVersion,detailRequest,catalogReady]);
+ useEffect(()=>{
+  if(!db||!hydrated||!catalogReady)return;
+  let keep=true;const key=cartKeyForLookup,version=catalogVersion,attempt=cartRequest;
+  if(!key){setCartResult({key,version,attempt,status:'ready',rows:[]});return;}
+  setCartResult({key,version,attempt,status:'loading',rows:[]});
+  getCartVariants(db,key).then(rows=>{if(keep&&mounted.current)setCartResult({key,version,attempt,status:'ready',rows});}).catch(e=>{if(keep&&mounted.current)setCartResult({key,version,attempt,status:'error',rows:[],message:e.message||'Unable to check cart availability.'});});
+  return()=>{keep=false;};
+ },[cartKeyForLookup,catalogVersion,cartRequest,catalogReady,hydrated]);
  useEffect(()=>{
   mounted.current=true;let keep=true;
   Promise.all([AsyncStorage.getItem(STORAGE),AsyncStorage.getItem(FAVS)]).then(([a,b])=>{
@@ -1176,7 +1211,7 @@ function Store(){
   navigate('checkout');
  }
  function buyNow(){
-  if(navigationLock.current||!detail||!chosen||chosen.product_id!==detail.id||!hydrated||!catalogReady||!authReady||busy||!Number.isSafeInteger(quantity)||quantity<1||quantity>available(chosen,fulfillment))return;
+  if(navigationLock.current||!detail||!chosen||chosen.product_id!==detail.id||!detailReady||!hydrated||!catalogReady||!authReady||busy||error||!Number.isSafeInteger(quantity)||quantity<1||quantity>available(chosen,fulfillment))return;
   // An independent order draft: never add, select, remove, or change existing cart lines.
   setDirectPurchase({id:cartKey(chosen.id,fulfillment),productId:detail.id,variantId:chosen.id,kind:fulfillment,quantity,productName:detail.name,gender:chosen.gender,color:chosen.color,sizeLabel:chosen.size_label,origin:tab});
   if(!session?.user?.id){checkoutRedirect.current=true;navigate('account',true);}else navigate('checkout');
@@ -1190,7 +1225,7 @@ function Store(){
   if(navigationLock.current)return;
   const line=directPurchase;checkoutRedirect.current=false;setDirectPurchase(null);
   if(line.privateOffer){setSpecialMode('list');setSpecialBack('account');navigate('special');return;}
-  setTab(line.origin==='checkout'?'shop':line.origin);setSelectedProduct(line.productId);setVariantId(line.variantId);setGender(line.gender||'');setColor(line.color||'');setQuantity(line.quantity);setFulfillment(line.kind);setDetailMsg('');scroll.current?.scrollTo({y:0,animated:false});
+  setTab(line.origin==='checkout'?'shop':line.origin);setSelectedProduct(line.productId);setDetailRequest(v=>v+1);setVariantId(line.variantId);setGender(line.gender||'');setColor(line.color||'');setQuantity(line.quantity);setFulfillment(line.kind);setDetailMsg('');scroll.current?.scrollTo({y:0,animated:false});
  }
  function setCheckoutNavigationBusy(value){navigationLock.current=value;}
  async function finishCheckout(uid){
@@ -1203,17 +1238,16 @@ function Store(){
   try{await AsyncStorage.setItem(STORAGE,JSON.stringify(remaining));return true;}
   catch{return false;}
  }
- function openProduct(p){
-  const rows=variantsByProduct.get(p.id)||[],g=unique(rows.map(v=>v.gender))[0]||'',c=unique(rows.filter(v=>!g||v.gender===g).map(v=>v.color))[0]||'';
-  setSelectedProduct(p.id);setPhoto(0);setGender(g);setColor(c);setVariantId('');setQuantity(1);setFulfillment('stock');setDetailMsg('');scroll.current?.scrollTo({y:0,animated:false});
- }
+ const openProduct=useCallback(p=>{
+  setSelectedProduct(p.id);setPhoto(0);setGender('');setColor('');setVariantId('');setQuantity(1);setFulfillment('stock');setDetailMsg('');setDetailRequest(v=>v+1);scroll.current?.scrollTo({y:0,animated:false});
+ },[]);
  function changeGender(g){setPhoto(0);setGender(g);setColor(unique(options.filter(v=>v.gender===g).map(v=>v.color))[0]||'');setVariantId('');setQuantity(1);setDetailMsg('');}
  function changeColor(c){setPhoto(0);setColor(c);setVariantId('');setQuantity(1);setDetailMsg('');}
  function chooseVariant(v){setPhoto(0);setVariantId(v.id);setFulfillment(v.stock>0?'stock':'preorder');setQuantity(1);setDetailMsg('');}
- function favorite(id){setFavorites(old=>old.includes(id)?old.filter(x=>x!==id):[...old,id]);}
+ const favorite=useCallback(id=>setFavorites(old=>old.includes(id)?old.filter(x=>x!==id):[...old,id]),[]);
  function available(v,kind,existing=0){if(!v)return 0;if(kind==='preorder')return v.allow_preorder?Math.max(0,99-existing):0;return Math.max(0,Math.min(99,Number(v.stock)||0)-existing);}
  function addToCart(){
-  if(!detail||!chosen||chosen.product_id!==detail.id||!catalogReady||!hydrated)return setDetailMsg('Select an available size first.');
+  if(!detail||!chosen||chosen.product_id!==detail.id||!catalogReady||!detailReady||busy||error||!hydrated)return setDetailMsg('Select an available size first.');
   const key=cartKey(chosen.id,fulfillment),existing=cart.find(l=>l.id===key)?.quantity||0;
   if(quantity>available(chosen,fulfillment,existing))return setDetailMsg('This quantity is not available. Select a smaller quantity.');
   setCart(rows=>{const old=rows.find(l=>l.id===key);return old?rows.map(l=>l.id===key?{...l,quantity:l.quantity+quantity,selected:true}:l):[...rows,{id:key,productId:detail.id,variantId:chosen.id,kind:fulfillment,quantity,selected:true}];});
@@ -1236,15 +1270,15 @@ function Store(){
     {bagCheck(checked,()=>toggleBagLine(l.id),'Select '+(l.p?.name||'item'))}
     <Pressable accessibilityRole="button" accessibilityLabel={'View '+(l.p?.name||'product')} disabled={!l.p} onPress={()=>openProduct(l.p)}><ProductImage uri={firstImage(l.p)} style={s.bagPhoto}/></Pressable>
     <View style={s.bagItemInfo}>
-     <View style={s.bagItemTop}><View style={{flex:1,gap:3}}><Text style={s.brandLabel}>{l.p?.brand||'ULTRA SNEAKERS'}</Text><Text numberOfLines={2} style={s.productName}>{l.p?.name||'Product unavailable'}</Text></View><Pressable accessibilityRole="button" accessibilityLabel={'Remove '+(l.p?.name||'item')} onPress={()=>removeBagLine(l.id)} style={s.bagRemove}><Icon name="trash-outline" color={COLORS.muted} size={20}/></Pressable></View>
-     <Text style={s.small}>{l.v?[l.v.gender,l.v.color,l.v.size_label?'Size '+l.v.size_label:null].filter(Boolean).join(' · '):'Variant unavailable'}</Text>
+     <View style={s.bagItemTop}><View style={{flex:1,gap:3}}><Text style={s.brandLabel}>{l.p?.brand||'ULTRA SNEAKERS'}</Text><Text numberOfLines={2} style={s.productName}>{l.p?.name||(catalogReady?'Product unavailable':'Loading product…')}</Text></View><Pressable accessibilityRole="button" accessibilityLabel={'Remove '+(l.p?.name||'item')} onPress={()=>removeBagLine(l.id)} style={s.bagRemove}><Icon name="trash-outline" color={COLORS.muted} size={20}/></Pressable></View>
+     <Text style={s.small}>{l.v?[l.v.gender,l.v.color,l.v.size_label?'Size '+l.v.size_label:null].filter(Boolean).join(' · '):cartReady?'Variant unavailable':'Checking size and color…'}</Text>
      <View style={s.bagBadges}>{shipsFree(l)&&<View style={s.bagFreeTag}><Icon name="checkmark" size={13} color={COLORS.green}/><Text style={s.bagFreeText}>Free shipping</Text></View>}<Text style={[s.bagStatus,{color:l.kind==='preorder'?COLORS.amber:COLORS.green}]}>{l.kind==='preorder'?'Pre-order':'In stock'}</Text></View>
      <View style={s.sectionRow}><View style={{flexShrink:1}}><Text style={s.bagLinePrice}>{l.p?bagMoney(l.p.price_cents*l.quantity):'—'}</Text>{l.quantity>1&&l.p&&<Text style={s.small}>{bagMoney(l.p.price_cents)} each</Text>}</View>
-      <Pressable accessibilityRole="button" accessibilityLabel={'Change quantity for '+(l.p?.name||'item')+', '+l.quantity} onPress={()=>setQuantityLine(l.id)} disabled={!catalogReady||!l.p||available(l.v,l.kind)<1} style={[s.bagQuantity,(!catalogReady||!l.p||available(l.v,l.kind)<1)&&s.disabled]}><Text style={s.label}>{l.quantity}</Text><Icon name="chevron-down" size={16} color={COLORS.muted}/></Pressable></View>
+      <Pressable accessibilityRole="button" accessibilityLabel={'Change quantity for '+(l.p?.name||'item')+', '+l.quantity} onPress={()=>setQuantityLine(l.id)} disabled={!catalogReady||!cartReady||busy||!l.p||available(l.v,l.kind)<1} style={[s.bagQuantity,(!catalogReady||!cartReady||busy||!l.p||available(l.v,l.kind)<1)&&s.disabled]}><Text style={s.label}>{l.quantity}</Text><Icon name="chevron-down" size={16} color={COLORS.muted}/></Pressable></View>
     </View>
    </View>
    {l.kind==='preorder'&&!!l.v?.preorder_delivery_days&&<View style={s.bagEta}><Icon name="time-outline" size={16} color={COLORS.amber}/><Text style={s.small}>Estimated pre-order lead time: {l.v.preorder_delivery_days} days</Text></View>}
-   {catalogReady&&!validRow(l)&&<Text style={s.notice}>Availability changed. Adjust quantity or remove this item.</Text>}
+   {catalogReady&&cartReady&&!busy&&!validRow(l)&&<Text style={s.notice}>Availability changed. Adjust quantity or remove this item.</Text>}
   </View>;
  }
  async function sendEmailCode(){
@@ -1284,16 +1318,10 @@ function Store(){
   finally{setAuthBusy(false);}
  }
  async function signOut(){setAuthBusy(true);setAuthMsg('');try{const {error}=await db.auth.signOut();if(error)throw error;currentUserRef.current=null;checkoutRedirect.current=false;setDirectPurchase(null);setSession(null);setOrders([]);setPassword('');setOtpStage(false);setOtpCode('');setOtpMail('');}catch(e){setAuthMsg(e.message);}finally{setAuthBusy(false);}}
- function ProductCard({p}){
-  const rows=variantsByProduct.get(p.id)||[],hasStock=rows.some(v=>v.stock>0),hasPre=rows.some(v=>v.allow_preorder);
+ function productGrid(rows){
   const columns=width>=800?3:2,w=(Math.min(width,1024)-32-10*(columns-1))/columns;
-  return <View style={[s.productCard,{width:w}]}>
-   <Pressable accessibilityRole="button" accessibilityLabel={'View '+p.name} onPress={()=>openProduct(p)} style={s.productPhotoWrap}><ProductImage uri={firstImage(p)} style={s.productPhoto}/></Pressable>
-   <Pressable accessibilityRole="button" accessibilityLabel={favorites.includes(p.id)?'Remove from favorites':'Add to favorites'} style={s.heart} onPress={()=>favorite(p.id)}><Icon name={favorites.includes(p.id)?'heart':'heart-outline'} color={favorites.includes(p.id)?COLORS.red:COLORS.text}/></Pressable>
-   <Pressable onPress={()=>openProduct(p)} style={s.productText}><Text style={s.brandLabel} numberOfLines={1}>{p.brand||sectionNames[editorKind(p)]}</Text><Text style={s.productName} numberOfLines={2}>{p.name}</Text><Text style={s.price}>{CASH(p.price_cents)}</Text><View style={s.productMeta}><View style={[s.stockDot,{backgroundColor:hasStock?COLORS.green:hasPre?COLORS.amber:COLORS.muted}]}/><Text style={[s.availability,{color:hasStock?COLORS.green:hasPre?COLORS.amber:COLORS.muted}]}>{hasStock?'In stock':hasPre?'Pre-order':'Unavailable'}</Text></View>{p.shipping_included&&<View style={s.productMeta}><Icon name="car-outline" size={14} color={COLORS.muted}/><Text style={s.shippingText}>Shipping included</Text></View>}</Pressable>
-  </View>;
+  return <View style={s.grid}>{rows.map((p,i)=><ProductCard key={p.id} p={p} w={w} isFavorite={favorites.includes(p.id)} onOpen={openProduct} onFavorite={favorite} priority={i<columns*2}/>)}</View>;
  }
- function productGrid(rows){return <View style={s.grid}>{rows.map(p=><ProductCard key={p.id} p={p}/>)}</View>;}
  function counter(value,onMinus,onPlus,canPlus,canMinus=true){return <View style={s.counter}><Pressable accessibilityRole="button" accessibilityLabel="Decrease quantity" onPress={onMinus} disabled={!canMinus} style={[s.counterButton,!canMinus&&s.disabled]}><Icon name="remove" size={19}/></Pressable><Text style={s.counterText}>{value}</Text><Pressable accessibilityRole="button" accessibilityLabel="Increase quantity" onPress={onPlus} disabled={!canPlus} style={[s.counterButton,!canPlus&&s.disabled]}><Icon name="add" size={19}/></Pressable></View>;}
  const heading=detail?'Product details':({home:'Discover',shop:'Shop sneakers',favorites:'Favorites',bag:'Shopping cart',checkout:'Checkout',account:'My account'}[tab]);
  return <SafeAreaView style={s.safe} edges={Platform.OS==='web'?['top']:['top','bottom']}><StatusBar style="light"/><View pointerEvents="none" style={StyleSheet.absoluteFill}>{Platform.OS!=='web'&&<><View style={{position:'absolute',width:540,height:540,borderRadius:270,top:-320,left:-150,backgroundColor:'#29496d',opacity:.55}}/><View style={{position:'absolute',width:450,height:450,borderRadius:225,right:-260,top:230,backgroundColor:'#472741',opacity:.48}}/></>}</View>
@@ -1308,10 +1336,12 @@ function Store(){
  {genderOptions.length>0&&<><Text style={s.label}>Category</Text><View style={s.chips}>{genderOptions.map(g=><Chip key={g} label={g} active={gender===g} onPress={()=>changeGender(g)}/>)}</View></>}
  {colorOptions.length>0&&<><Text style={s.label}>Color</Text><View style={s.chips}>{colorOptions.map(c=><Chip key={c} label={c} active={color===c} onPress={()=>changeColor(c)}/>)}</View></>}
  <View style={s.sectionRow}><Text style={s.label}>Size</Text><SizeGuide key={detail.id} product={detail} gender={gender} selectedSize={chosen?.size_label} availableSizes={sizeOptions.map(v=>v.size_label)}/></View><View style={s.chips}>{sizeOptions.map(v=><Chip key={v.id} label={v.size_label||'One size'} active={variantId===v.id} disabled={!(v.stock>0||v.allow_preorder)} onPress={()=>chooseVariant(v)}/>)}</View>
- {!sizeOptions.length&&<Text style={s.muted}>No variants available for this selection.</Text>}
+ {!detailReady&&!detailError&&<View style={s.sectionRow}><ActivityIndicator color={COLORS.red}/><Text style={s.muted}>Loading available sizes and colors…</Text></View>}
+ {!!detailError&&<View style={s.summary}><Text style={s.notice}>{detailError}</Text><Action secondary label="Retry sizes" onPress={()=>setDetailRequest(v=>v+1)}/></View>}
+ {detailReady&&!sizeOptions.length&&<Text style={s.muted}>No variants available for this selection.</Text>}
  {chosen&&<><Text style={s.label}>Availability</Text><View style={s.chips}>{chosen.stock>0&&<Chip label="In stock" active={fulfillment==='stock'} onPress={()=>{setFulfillment('stock');setQuantity(1);setDetailMsg('');}}/>}{chosen.allow_preorder&&<Chip label="Pre-order" active={fulfillment==='preorder'} onPress={()=>{setFulfillment('preorder');setQuantity(1);setDetailMsg('');}}/>}</View>{fulfillment==='preorder'&&<Text style={s.muted}>Estimated pre-order lead time: {chosen.preorder_delivery_days||'—'} days.</Text>}<Text style={s.label}>Quantity</Text>{counter(quantity,()=>{setQuantity(n=>Math.max(1,n-1));setDetailMsg('');},()=>{setQuantity(n=>n+1);setDetailMsg('');},quantity<available(chosen,fulfillment),quantity>1)}</>}
  <View style={s.sectionRow}><Text style={s.label}>Item subtotal</Text><Text style={s.detailPrice}>{CASH(detail.price_cents*quantity)}</Text></View>
- <View style={{flexDirection:'row',gap:10}}><View style={{flex:1,minWidth:0}}><Action secondary label="Add to Cart" icon="cart-outline" disabled={!chosen||!catalogReady||!hydrated||quantity>available(chosen,fulfillment,cart.find(l=>l.id===cartKey(chosen?.id,fulfillment))?.quantity||0)} onPress={addToCart}/></View><View style={{flex:1,minWidth:0}}><Action label="Buy Now" icon="flash-outline" disabled={!chosen||!catalogReady||!hydrated||!authReady||busy||quantity>available(chosen,fulfillment)} onPress={buyNow}/></View></View>
+ <View style={{flexDirection:'row',gap:10}}><View style={{flex:1,minWidth:0}}><Action secondary label="Add to Cart" icon="cart-outline" disabled={!chosen||!detailReady||!catalogReady||busy||!!error||!hydrated||quantity>available(chosen,fulfillment,cart.find(l=>l.id===cartKey(chosen?.id,fulfillment))?.quantity||0)} onPress={addToCart}/></View><View style={{flex:1,minWidth:0}}><Action label="Buy Now" icon="flash-outline" disabled={!chosen||!detailReady||!catalogReady||!!error||!hydrated||!authReady||busy||quantity>available(chosen,fulfillment)} onPress={buyNow}/></View></View>
  {!!detailMsg&&<Text style={[s.notice,detailMsg.startsWith('Added')&&{color:COLORS.green}]}>{detailMsg}</Text>}
  {detailMsg.startsWith('Added')&&<Action secondary label="View shopping cart" onPress={()=>navigate('bag')}/>}
  <ProductReviews key={detail.id} db={db} productId={detail.id}/>
@@ -1335,11 +1365,11 @@ function Store(){
  <View style={s.bagToolbar}><View style={s.bagSelectAll}>{bagCheck(allSelected,toggleAllBag,'Select all items',selectedCount>0&&!allSelected)}<Text style={s.label}>Select all</Text></View><Text style={s.small}>{selectedCount} selected</Text></View>
  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.bagFilters}>{bagFilters.map(([key,label,n])=><Pressable key={key} onPress={()=>setBagFilter(key)} accessibilityRole="button" accessibilityState={{selected:bagFilter===key}} style={[s.bagFilter,bagFilter===key&&s.bagFilterActive]}><Text style={[s.bagFilterText,bagFilter===key&&s.bagFilterTextActive]}>{label} ({n})</Text></Pressable>)}</ScrollView>
  {!!freeRows.length&&<View style={s.bagShippingNotice}><Icon name="car-outline" color={COLORS.green} size={21}/><Text style={s.bagFreeText}>Shipping included on {units(freeRows)} {units(freeRows)===1?'item':'items'} in your cart</Text></View>}
- {(!catalogReady||busy)&&<Text style={s.notice}>Refreshing product information…</Text>}
+ {(!catalogReady||busy||!cartReady&&!cartError)&&<Text style={s.notice}>Refreshing product information…</Text>}{!!cartError&&<View style={s.summary}><Text style={s.notice}>{cartError}</Text><Action secondary label="Retry cart availability" onPress={()=>setCartRequest(v=>v+1)}/></View>}
  {visibleSelected.length>0&&<><Text style={s.bagGroupTitle}>Ready for checkout · {units(visibleSelected)}</Text>{visibleSelected.map(renderBagLine)}</>}
  {visibleOther.length>0&&<><Text style={s.bagGroupTitle}>Saved in your cart · {units(visibleOther)}</Text>{visibleOther.map(renderBagLine)}</>}
  {!visibleBagRows.length&&<Empty icon="filter-outline" title="No items in this filter" description="Choose another filter to see your items." button="Show all items" onPress={()=>setBagFilter('all')}/>}
- {selectedRows.some(l=>!validRow(l))&&catalogReady&&<Text style={s.notice}>Review the availability of selected items before checkout.</Text>}
+ {selectedRows.some(l=>!validRow(l))&&catalogReady&&cartReady&&!busy&&<Text style={s.notice}>Review the availability of selected items before checkout.</Text>}
  {(selectedCount>100||selectedRows.length>50)&&<Text style={s.notice}>Select a maximum of 100 units across 50 item lines per order.</Text>}
  </>}</>}
  {tab==='checkout'&&(session?<CheckoutScreen key={session.user.id} session={session} cart={checkoutCart} directPurchase={directPurchase} config={checkoutConfig} configBusy={configBusy} configError={configError} refreshConfig={loadCheckoutConfig} goBack={backFromCheckout} goOrders={()=>navigate('account')} onPlaced={finishCheckout} onSubmitBusy={setCheckoutNavigationBusy}/>:<Empty icon="person-outline" title="Sign in to continue" description="You need your Ultra Sneakers account to review and submit an order." button="Sign in" onPress={openCheckout}/>)}

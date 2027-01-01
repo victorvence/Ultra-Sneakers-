@@ -19,6 +19,13 @@ if (!html.includes('id="ultra-pwa-meta"')) {
 }
 html = html.replace(/<meta\b[^>]*name=["']viewport["'][^>]*>/i, tag => tag.includes('viewport-fit=') ? tag : tag.replace(/content=(["'])(.*?)\1/i, (_, q, value) => 'content='+q+value+', viewport-fit=cover'+q));
 html = html.replace(/<\/head>/i, '<style>html{background:#101e32;color-scheme:normal;}body{background:#101e32;margin:0;}@supports (-webkit-touch-callout:none){html,body{background-image:linear-gradient(145deg,#101e32,#0c1423 56%,#1a162b);background-attachment:fixed;}}</style></head>');
+// Start the database connection while the immutable Expo script is downloading.
+try {
+  const api = new URL(process.env.EXPO_PUBLIC_SUPABASE_URL);
+  if (api.protocol === 'https:' && !api.username && !api.password) {
+    html = html.replace(/<\/head>/i, '<link rel="preconnect" href="' + api.origin + '" crossorigin />\n</head>');
+  }
+} catch {}
 html = html.replace(/<title>.*?<\/title>/is, '<title>ULTRA SNEAKERS</title>');
 await writeFile(index, html);
 console.log('Ultra Sneakers PWA manifest, icons and offline notice installed.');

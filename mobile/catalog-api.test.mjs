@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import {getCatalog,getProductVariants,getCartVariants,cartVariantKey,matchesAvailability} from './catalog-api.mjs';
+const ids=Array.from({length:203},(_,i)=>'12345678-1234-1234-1234-'+String(i).padStart(12,'0'));
+const calls=[];
+const db={rpc:async(name,args)=>{calls.push({name,args});return {data:name==='get_public_cart_variants'?args.p_variant_ids.map(id=>({id})):[],error:null};}};
+assert.equal(cartVariantKey([{variantId:ids[1]},{variantId:ids[0]},{variantId:ids[1]},{variantId:'no'}]),ids.slice(0,2).join(','));
+await getCatalog(db);assert.deepEqual(calls,[{name:'get_public_catalog',args:undefined}]);
+await getProductVariants(db,ids[0]);assert.equal(calls[1].args.p_product_id,ids[0]);
+assert.equal((await getCartVariants(db,ids.join(','))).length,203);
+assert.deepEqual(calls.slice(2).map(x=>x.args.p_variant_ids.length),[100,100,3]);
+assert.deepEqual(await getCartVariants(db,''),[]);
+assert.equal(matchesAvailability({has_men:true},'men'),true);
+assert.equal(matchesAvailability({has_women:false},'women'),false);
+assert.equal(matchesAvailability({has_stock:true},'stock'),true);
+assert.equal(matchesAvailability({has_preorder:true},'preorder'),true);
+await assert.rejects(getCatalog({rpc:async()=>({data:null,error:new Error('offline')})}),/offline/);
+await assert.rejects(getCatalog({rpc:async()=>({data:{},error:null})}),/Invalid catalog/);
+console.log('Catalog API: one initial request, targeted detail/cart requests, failure handling and availability passed.');
