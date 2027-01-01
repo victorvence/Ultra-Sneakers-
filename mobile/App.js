@@ -15,7 +15,7 @@ import PhotoSwipeSurface from './photo-swipe-surface';
 import WebPullRefresh from './web-pull-refresh';
 import {cartFooterLayout} from './cart-footer-layout.mjs';
 import {boundedPhotoIndex} from './photo-swipe.mjs';
-import {catalogPhotos,photoMatch,photoEligibleVariants,canBuyPhoto,photoCartKey,skuUnits,photoCheckoutItems,safePhotoUrl} from './catalog-photo-choice.mjs';
+import {catalogPhotos,photoMatch,photoEligibleVariants,canBuyPhoto,photoCartKey,skuUnits,photoCheckoutItems,safePhotoUrl,gallerySelection,photoForColor} from './catalog-photo-choice.mjs';
 import {getCatalog,getProductVariants,getCartVariants,cartVariantKey,matchesAvailability} from './catalog-api.mjs';
 import {editorKind,inCatalogSection,catalogSections,sectionNames,sizesForKind} from './catalog-sections.mjs';
 import SpecialRequests,{SpecialRequestCard,SpecialRequestsSummary} from './special-requests';
@@ -110,6 +110,8 @@ const WEB_ICONS={
  'close-circle':'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z M9 9l6 6m0-6l-6 6',
  'chevron-back':'M15 5l-7 7 7 7',
  'chevron-forward':'M9 5l7 7-7 7',
+ 'chevron-down':'M5 9l7 7 7-7',
+ 'chevron-up':'M5 15l7-7 7 7',
  'arrow-forward':'M3 12h17m-7-7 7 7-7 7',
  image:'M3 3h18v18H3z M6 15l4-4 4 4 2-2 5 5 M15 7h.01',
  'cloud-offline':'M3 3l18 18 M7 7a6 6 0 0 1 11 3 4 4 0 0 1 2 7 M4 10a4 4 0 0 0 1 8h10',
@@ -1052,7 +1054,7 @@ function Store(){
  const [directPurchase,setDirectPurchase]=useState(null);
  const [requestedProduct,setRequestedProduct]=useState(''),[storeLinkNotice,setStoreLinkNotice]=useState('');
  const [bagFilter,setBagFilter]=useState('all'),[quantityLine,setQuantityLine]=useState(null),[bagSummaryOpen,setBagSummaryOpen]=useState(false);
- const [selectedPhotoUrl,setSelectedPhotoUrl]=useState(''),[photoReferenceConfirmed,setPhotoReferenceConfirmed]=useState(false);
+ const [selectedPhotoUrl,setSelectedPhotoUrl]=useState(''),[photoReferenceConfirmed,setPhotoReferenceConfirmed]=useState(false),[manualColorOnly,setManualColorOnly]=useState(false),[photoExplicitConfirmed,setPhotoExplicitConfirmed]=useState(false),[colorExpanded,setColorExpanded]=useState(false),[sizeExpanded,setSizeExpanded]=useState(false);
  const [selectedProduct,setSelectedProduct]=useState(null),[photo,setPhoto]=useState(0),[gender,setGender]=useState(''),[color,setColor]=useState(''),[variantId,setVariantId]=useState(''),[fulfillment,setFulfillment]=useState('stock'),[quantity,setQuantity]=useState(1),[detailMsg,setDetailMsg]=useState('');
  const [session,setSession]=useState(null),[authReady,setAuthReady]=useState(!db),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[register,setRegister]=useState(false),[authBusy,setAuthBusy]=useState(false),[authMsg,setAuthMsg]=useState('');
  const [authMode,setAuthMode]=useState('password'),[otpStage,setOtpStage]=useState(false),[otpCode,setOtpCode]=useState(''),[otpMail,setOtpMail]=useState(''),[resendAt,setResendAt]=useState(0),[authClock,setAuthClock]=useState(Date.now());
@@ -1110,8 +1112,12 @@ function Store(){
  const sizeOptions=(selectedPhotoUrl&&colorOptions.length&&!color?[]:eligibleOptions.filter(v=>(!gender||v.gender===gender)&&(!color||v.color===color))).sort((a,b)=>sizeSort(a.size_label,b.size_label,editorKind(detail)));
  const chosen=sizeOptions.find(v=>v.id===variantId);
  const detailImages=useMemo(()=>catalogPhotos(detail,options),[detail,options]);
- const viewedPhotoUrl=detailImages[boundedPhotoIndex(photo,detailImages.length)];
- const photoReady=canBuyPhoto(selectedPhotoMatch,chosen,photoReferenceConfirmed);
+ const selectedImageIndex=detailImages.indexOf(selectedPhotoUrl);
+ const galleryPhotoIndex=selectedImageIndex>=0?selectedImageIndex:boundedPhotoIndex(photo,detailImages.length);
+ const viewedPhotoUrl=detailImages[galleryPhotoIndex];
+ const allColorOptions=unique(options.filter(v=>!gender||v.gender===gender).map(v=>v.color));
+ const dropdownColors=unique([color,...allColorOptions].filter(c=>allColorOptions.includes(c)));
+ const photoReady=(manualColorOnly||!viewedPhotoUrl||selectedPhotoUrl===viewedPhotoUrl)&&canBuyPhoto(selectedPhotoMatch,chosen,photoReferenceConfirmed);
  const photoSelectionFields=selectedPhotoUrl?{selectedPhotoUrl,photoReferenceConfirmed}:{};
  const cartRows=cart.map(l=>({ ...l,p:productMap.get(l.productId),v:variantMap.get(l.variantId) }));
  const validRow=l=>!!l.p&&!!l.v&&l.v.product_id===l.productId&&(l.kind==='preorder'?l.v.allow_preorder&&skuUnits(cart.filter(r=>r.selected!==false),l.variantId,l.kind)<=99:l.quantity<=l.v.stock&&skuUnits(cart.filter(r=>r.selected!==false),l.variantId,l.kind)<=l.v.stock);
@@ -1162,18 +1168,17 @@ function Store(){
   getProductVariants(db,id).then(rows=>{
    if(!keep||!mounted.current)return;
    const valid=rows.filter(v=>v.product_id===id);
-   const match=selectedPhotoUrl?photoMatch(productMap.get(id),valid,selectedPhotoUrl):null;
-   const eligible=photoEligibleVariants(valid,match);
-   const g=gender&&eligible.some(v=>v.gender===gender)?gender:unique(eligible.map(v=>v.gender))[0]||'';
-   const cs=unique(eligible.filter(v=>!g||v.gender===g).map(v=>v.color));
-   const c=cs.includes(color)?color:selectedPhotoUrl?(match.kind==='linked'&&cs.length===1?cs[0]:''):(cs[0]||'');
-   setGender(g);setColor(c);
-   if(selectedPhotoUrl&&match.kind==='reference'&&c!==color)setPhotoReferenceConfirmed(false);
-   if(!eligible.some(v=>v.id===variantId&&(!g||v.gender===g)&&(!c||v.color===c))||(selectedPhotoUrl&&cs.length&&!c))setVariantId('');
    setDetailResult({id,version,attempt,status:'ready',rows:valid});
   }).catch(e=>{if(keep&&mounted.current)setDetailResult({id,version,attempt,status:'error',rows:[],message:e.message||'Unable to load sizes.'});});
   return()=>{keep=false;};
  },[selectedProduct,catalogVersion,detailRequest,catalogReady]);
+ useEffect(()=>{
+  if(!detailReady||!detail)return;
+  const nextUri=manualColorOnly?'':(viewedPhotoUrl||'');
+  const changed=nextUri!==selectedPhotoUrl;
+  if(changed){setSelectedPhotoUrl(nextUri);setPhotoExplicitConfirmed(false);}
+  applyGalleryChoice(nextUri,changed);
+ },[detailReady,detailResult,detail?.id,viewedPhotoUrl,selectedPhotoUrl,manualColorOnly]);
  useEffect(()=>{
   if(!db||!hydrated||!catalogReady)return;
   let keep=true;const key=cartKeyForLookup,version=catalogVersion,attempt=cartRequest;
@@ -1267,7 +1272,7 @@ function Store(){
   if(navigationLock.current)return;
   const line=directPurchase;checkoutRedirect.current=false;setDirectPurchase(null);
   if(line.privateOffer){setSpecialMode('list');setSpecialBack('account');navigate('special');return;}
-  setTab(line.origin==='checkout'?'shop':line.origin);setSelectedPhotoUrl(line.selectedPhotoUrl||'');setPhotoReferenceConfirmed(line.photoReferenceConfirmed===true);setSelectedProduct(line.productId);setDetailRequest(v=>v+1);setVariantId(line.variantId);setGender(line.gender||'');setColor(line.color||'');setQuantity(line.quantity);setFulfillment(line.kind);setDetailMsg('');scroll.current?.scrollTo({y:0,animated:false});
+  setTab(line.origin==='checkout'?'shop':line.origin);setManualColorOnly(!line.selectedPhotoUrl);setColorExpanded(false);setSizeExpanded(false);setPhotoExplicitConfirmed(false);setPhoto(0);setSelectedPhotoUrl(line.selectedPhotoUrl||'');setPhotoReferenceConfirmed(line.photoReferenceConfirmed===true);setSelectedProduct(line.productId);setDetailRequest(v=>v+1);setVariantId(line.variantId);setGender(line.gender||'');setColor(line.color||'');setQuantity(line.quantity);setFulfillment(line.kind);setDetailMsg('');scroll.current?.scrollTo({y:0,animated:false});
  }
  function setCheckoutNavigationBusy(value){navigationLock.current=value;}
  async function finishCheckout(uid){
@@ -1281,21 +1286,45 @@ function Store(){
   catch{return false;}
  }
  const openProduct=useCallback(p=>{
-  setSelectedProduct(p.id);setPhoto(0);setSelectedPhotoUrl('');setPhotoReferenceConfirmed(false);setGender('');setColor('');setVariantId('');setQuantity(1);setFulfillment('stock');setDetailMsg('');setDetailRequest(v=>v+1);scroll.current?.scrollTo({y:0,animated:false});
+  setSelectedProduct(p.id);setPhoto(0);setSelectedPhotoUrl(catalogPhotos(p)[0]||'');setManualColorOnly(false);setPhotoExplicitConfirmed(false);setColorExpanded(false);setSizeExpanded(false);setPhotoReferenceConfirmed(false);setGender('');setColor('');setVariantId('');setQuantity(1);setFulfillment('stock');setDetailMsg('');setDetailRequest(v=>v+1);scroll.current?.scrollTo({y:0,animated:false});
  },[]);
+ function applyGalleryChoice(uri,changed=false,preferredColor){
+  if(!detailReady)return;
+  const prior={gender,color:preferredColor??color,variantId,referenceConfirmed:photoReferenceConfirmed};
+  const next=gallerySelection(detail,options,uri,prior,changed&&preferredColor===undefined);
+  setGender(next.gender);setColor(next.color);setVariantId(next.variantId);setPhotoReferenceConfirmed(changed?false:next.referenceConfirmed);
+  if(next.variantId!==variantId||changed){setQuantity(1);setDetailMsg('');if(!next.variantId)setFulfillment('stock');}
+ }
+ function browsePhoto(next,preferredColor){
+  const nextIndex=boundedPhotoIndex(typeof next==='function'?next(galleryPhotoIndex):next,detailImages.length);
+  const uri=detailImages[nextIndex]||'';
+  if(uri===selectedPhotoUrl&&!manualColorOnly&&preferredColor===undefined){setPhoto(nextIndex);return;}
+  const changed=uri!==selectedPhotoUrl||manualColorOnly;
+  setPhoto(nextIndex);setSelectedPhotoUrl(uri);setManualColorOnly(false);if(changed){setPhotoExplicitConfirmed(false);setPhotoReferenceConfirmed(false);setDetailMsg('');}
+  if(detailReady)applyGalleryChoice(uri,changed,preferredColor);
+  else {setGender('');setColor('');setVariantId('');setQuantity(1);}
+ }
  function choosePhoto(){
   if(!detailReady||!viewedPhotoUrl)return;
-  const match=photoMatch(detail,options,viewedPhotoUrl);
-  if(match.kind==='invalid'){setDetailMsg('This photo is not linked to an available color. Please choose another photo or request this version.');return;}
-  const eligible=photoEligibleVariants(options,match);
-  const g=eligible.some(v=>v.gender===gender)?gender:unique(eligible.map(v=>v.gender))[0]||'';
-  const cs=unique(eligible.filter(v=>!g||v.gender===g).map(v=>v.color));
-  setSelectedPhotoUrl(viewedPhotoUrl);setPhotoReferenceConfirmed(false);setGender(g);setColor(match.kind==='linked'&&cs.length===1?cs[0]:'');setVariantId('');setQuantity(1);setDetailMsg('');
+  browsePhoto(galleryPhotoIndex);setPhotoExplicitConfirmed(true);
  }
- function clearPhotoChoice(){setSelectedPhotoUrl('');setPhotoReferenceConfirmed(false);setColor(unique(options.filter(v=>!gender||v.gender===gender).map(v=>v.color))[0]||'');setVariantId('');setQuantity(1);setDetailMsg('');}
- function changeGender(g){if(!selectedPhotoUrl)setPhoto(0);setGender(g);const cs=unique(eligibleOptions.filter(v=>v.gender===g).map(v=>v.color));setColor(selectedPhotoUrl?(selectedPhotoMatch?.kind==='linked'&&cs.length===1?cs[0]:''):(cs[0]||''));setPhotoReferenceConfirmed(false);setVariantId('');setQuantity(1);setDetailMsg('');}
- function changeColor(c){if(!selectedPhotoUrl)setPhoto(0);setColor(c);setPhotoReferenceConfirmed(false);setVariantId('');setQuantity(1);setDetailMsg('');}
- function chooseVariant(v){if(!selectedPhotoUrl){const i=detailImages.indexOf(imageURLs(v)[0]);setPhoto(i>=0?i:0);}setVariantId(v.id);setFulfillment(v.stock>0?'stock':'preorder');setQuantity(1);setDetailMsg('');}
+ function changeGender(g){
+  setGender(g);setColorExpanded(false);setSizeExpanded(false);
+  const cs=unique(eligibleOptions.filter(v=>v.gender===g).map(v=>v.color));
+  setColor(selectedPhotoUrl?(selectedPhotoMatch?.kind==='linked'&&cs.length===1?cs[0]:cs.includes(color)?color:''):(cs.includes(color)?color:cs[0]||''));
+  setPhotoReferenceConfirmed(false);setVariantId('');setQuantity(1);setDetailMsg('');
+ }
+ function changeColor(c){
+  setColorExpanded(false);
+  if(c===color)return;
+  const uri=photoForColor(detail,options,c,viewedPhotoUrl,gender);
+  if(uri){browsePhoto(detailImages.indexOf(uri),c);return;}
+  if(selectedPhotoMatch?.kind==='reference'){setColor(c);setPhotoReferenceConfirmed(false);setVariantId('');setQuantity(1);setDetailMsg('');return;}
+  // A legacy/manual color without a catalog image must not attach a photo of
+  // a different color. Selecting another gallery image resumes auto mode.
+  setManualColorOnly(true);setPhotoExplicitConfirmed(false);setSelectedPhotoUrl('');setColor(c);setPhotoReferenceConfirmed(false);setVariantId('');setQuantity(1);setDetailMsg('');
+ }
+ function chooseVariant(v){setVariantId(v.id);setFulfillment(v.stock>0?'stock':'preorder');setQuantity(1);setDetailMsg('');setSizeExpanded(false);}
  function requestPhotoVersion(){setSpecialFocus('');setSpecialMode('new');setSpecialBack(tab==='shop'?'shop':'home');navigate('special');}
  const favorite=useCallback(id=>setFavorites(old=>old.includes(id)?old.filter(x=>x!==id):[...old,id]),[]);
  function available(v,kind,existing=0){if(!v)return 0;if(kind==='preorder')return v.allow_preorder?Math.max(0,99-existing):0;return Math.max(0,Math.min(99,Number(v.stock)||0)-existing);}
@@ -1400,16 +1429,16 @@ function Store(){
  <KeyboardAvoidingView style={[{flex:1},cartDock.docked&&s.cartScrollArea]} behavior={Platform.OS==='ios'?'padding':undefined}>
  <ScrollView key={tab==='special'?'special-request-scroll':'store-scroll'} ref={scroll} keyboardShouldPersistTaps="handled" refreshControl={Platform.OS==='web'?undefined:<RefreshControl refreshing={tab==='checkout'?configBusy:busy} onRefresh={tab==='checkout'?loadCheckoutConfig:loadCatalog} tintColor={COLORS.red}/>} contentContainerStyle={[s.page,cartDock.docked&&s.cartPage]}>
  {detail?<><Pressable onPress={()=>{setSelectedProduct(null);scroll.current?.scrollTo({y:0,animated:false});}} style={s.back}><Icon name="chevron-back" size={20}/><Text style={s.muted}>Back to {tab==='favorites'?'favorites':'collection'}</Text></Pressable>
- <View style={s.detailPhotoWrap}><ProductGallery key={detail.id} images={detailImages} photo={photo} setPhoto={setPhoto} name={detail.name}/><Pressable accessibilityRole="button" accessibilityLabel="Toggle favorite" style={s.heart} onPress={()=>favorite(detail.id)}><Icon name={favorites.includes(detail.id)?'heart':'heart-outline'} color={favorites.includes(detail.id)?COLORS.red:COLORS.text}/></Pressable></View>
- {detailImages.length>1&&<ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.thumbnails}>{detailImages.map((uri,i)=><Pressable accessibilityRole="button" accessibilityLabel={'View photo '+(i+1)} accessibilityState={{selected:i===photo}} key={uri+i} onPress={()=>setPhoto(i)} style={[s.thumbnail,i===photo&&s.chipActive]}><ProductImage uri={uri} style={s.thumbImage}/></Pressable>)}</ScrollView>}
- {detailImages.length>0&&<View style={s.photoChoicePanel}><View style={s.sectionRow}><Text style={s.label}>Choose the exact photo</Text>{selectedPhotoUrl&&<Pressable accessibilityRole="button" onPress={clearPhotoChoice}><Text style={s.red}>Clear selection</Text></Pressable>}</View>{selectedPhotoUrl&&<View style={s.photoChoicePreview}><ProductImage uri={selectedPhotoUrl} style={s.photoChoiceThumbnail}/><View style={{flex:1,gap:3}}><Text style={s.label}>Selected photo {detailImages.indexOf(selectedPhotoUrl)>=0?'#'+(detailImages.indexOf(selectedPhotoUrl)+1):''}</Text><Text style={[s.small,{color:selectedPhotoMatch?.kind==='linked'?COLORS.green:COLORS.amber}]}>{selectedPhotoMatch?.kind==='linked'?(selectedPhotoMatch.colors.length===1?'Color matched: '+(selectedPhotoMatch.colors[0]||'One color'):'Choose one of the linked colors below'):selectedPhotoMatch?.kind==='reference'?'Reference only — select and confirm the color below.':'This photo is no longer available for ordering.'}</Text></View><Icon name="checkmark-circle-outline" color={COLORS.red} size={24}/></View>}<Action secondary icon="camera-outline" label={selectedPhotoUrl===viewedPhotoUrl?'This photo is selected':'Use this photo'} disabled={!detailReady||!viewedPhotoUrl||selectedPhotoUrl===viewedPhotoUrl} onPress={choosePhoto}/>{!selectedPhotoUrl&&<Text style={s.small}>Browse the gallery, then choose the photo you want to attach to your order.</Text>}</View>}
+ <View style={s.detailPhotoWrap}><ProductGallery key={detail.id} images={detailImages} photo={galleryPhotoIndex} setPhoto={browsePhoto} name={detail.name}/><Pressable accessibilityRole="button" accessibilityLabel="Toggle favorite" style={s.heart} onPress={()=>favorite(detail.id)}><Icon name={favorites.includes(detail.id)?'heart':'heart-outline'} color={favorites.includes(detail.id)?COLORS.red:COLORS.text}/></Pressable></View>
+ {detailImages.length>1&&<ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.thumbnails}>{detailImages.map((uri,i)=><Pressable accessibilityRole="button" accessibilityLabel={'View photo '+(i+1)} accessibilityState={{selected:i===galleryPhotoIndex}} key={uri+i} onPress={()=>browsePhoto(i)} style={[s.thumbnail,i===galleryPhotoIndex&&s.chipActive]}><ProductImage uri={uri} style={s.thumbImage}/></Pressable>)}</ScrollView>}
+ {!!viewedPhotoUrl&&<View style={s.photoChoiceCompact} accessibilityLabel="Current photo selection"><ProductImage uri={viewedPhotoUrl} style={s.photoChoiceCompactImage}/><View style={{flex:1,minWidth:0,gap:2}}><Text style={s.photoChoiceCaption} numberOfLines={1}>{manualColorOnly?'Photo preview':photoExplicitConfirmed?'Photo confirmed':'Selected photo'} · {galleryPhotoIndex+1}/{detailImages.length}</Text><Text style={[s.photoChoiceColor,{color:manualColorOnly||selectedPhotoMatch?.kind==='reference'||selectedPhotoMatch?.kind==='invalid'?COLORS.amber:COLORS.text}]} numberOfLines={2}>{manualColorOnly?'Color only — no matching photo':!detailReady?(detail?.photo_color_map?.[viewedPhotoUrl]||'Checking photo color…'):selectedPhotoMatch?.kind==='linked'?(selectedPhotoMatch.colors.length===1?selectedPhotoMatch.colors[0]:color||'Choose linked color'):selectedPhotoMatch?.kind==='reference'?'Choose and confirm color below':'Photo unavailable for ordering'}</Text></View><Pressable accessibilityRole="button" accessibilityLabel={photoExplicitConfirmed?'Photo confirmed':'Confirm displayed photo'} disabled={!detailReady||photoExplicitConfirmed&&!manualColorOnly||selectedPhotoMatch?.kind==='invalid'&&!manualColorOnly} onPress={choosePhoto} style={[s.photoChoiceMiniButton,photoExplicitConfirmed&&{borderColor:COLORS.green}]}><Icon name={photoExplicitConfirmed?'checkmark-circle-outline':manualColorOnly?'camera-outline':'checkmark'} color={photoExplicitConfirmed?COLORS.green:COLORS.red} size={17}/><Text style={s.photoChoiceMiniText}>{photoExplicitConfirmed?'Confirmed':'Confirm'}</Text></Pressable></View>}
  {videoURLs(detail).length>0&&<View style={s.summary}><Text style={s.h2}>Product videos</Text>{videoURLs(detail).map(uri=><ProductVideo key={uri} uri={uri}/>)}</View>}
  <Text style={s.small}>{[detail.brand||'ULTRA SNEAKERS',detail.category].filter(Boolean).join(' · ')}</Text><Text style={s.detailTitle}>{detail.name}</Text><Text style={s.detailPrice}>{CASH(detail.price_cents)}</Text><View style={s.shippingPanel}><Icon name="car-outline" size={21} color={COLORS.green}/><Text style={[s.muted,{flex:1}]}>{detail.shipping_included?'Shipping included in product price':'Shipping calculated at checkout'}</Text></View>
  {genderOptions.length>0&&<><Text style={s.label}>Category</Text><View style={s.chips}>{genderOptions.map(g=><Chip key={g} label={g} active={gender===g} onPress={()=>changeGender(g)}/>)}</View></>}
- {selectedPhotoUrl&&selectedPhotoMatch?.kind==='linked'&&colorOptions.length===1?<Text style={s.muted}>Color: {colorOptions[0]} · Matched to your photo</Text>:colorOptions.length>0&&<><Text style={s.label}>Color{selectedPhotoUrl&&selectedPhotoMatch?.kind==='reference'?' (required for unlinked photo)':''}</Text><View style={s.chips}>{colorOptions.map(c=><Chip key={c} label={c} active={color===c} onPress={()=>changeColor(c)}/>)}</View></>}
+ {dropdownColors.length>0&&<View style={s.detailAccordion}><Pressable accessibilityRole="button" accessibilityLabel={'Color: '+(color||'Choose a color')} accessibilityState={{expanded:colorExpanded}} onPress={()=>{setColorExpanded(v=>!v);setSizeExpanded(false);}} style={s.detailAccordionHead}><Text style={s.label}>Color</Text><View style={s.detailAccordionValue}><Text style={[s.detailAccordionText,!color&&s.muted]} numberOfLines={2}>{color||'Choose a color'}</Text><Icon name={colorExpanded?'chevron-up':'chevron-down'} size={20} color={COLORS.muted}/></View></Pressable>{colorExpanded&&<View style={s.detailAccordionBody}><View style={s.chips}>{dropdownColors.map(c=><Chip key={c} label={c} active={color===c} onPress={()=>{if(c===color)setColorExpanded(false);else changeColor(c);}}/>)}</View></View>}</View>}
  {selectedPhotoUrl&&selectedPhotoMatch?.kind==='reference'&&<View style={s.photoChoicePanel}><Text style={s.small}>This photo has no verified color link. The selected color controls fulfillment; the image will be attached as a reference for the store. If you are unsure, open a special request and upload a screenshot of this photo.</Text><Action secondary label={photoReferenceConfirmed?'Photo and color confirmed':'Confirm photo and color'} disabled={photoReferenceConfirmed||(colorOptions.length>0&&!color)} icon="checkmark-circle-outline" onPress={()=>setPhotoReferenceConfirmed(true)}/><Pressable accessibilityRole="button" onPress={requestPhotoVersion}><Text style={s.red}>Open special request ›</Text></Pressable></View>}
  {selectedPhotoUrl&&selectedPhotoMatch?.kind==='invalid'&&<Action secondary label="Open special request" onPress={requestPhotoVersion}/>}
- <View style={s.sectionRow}><Text style={s.label}>Size</Text><SizeGuide key={detail.id} product={detail} gender={gender} selectedSize={chosen?.size_label} availableSizes={sizeOptions.map(v=>v.size_label)}/></View><View style={s.chips}>{sizeOptions.map(v=><Chip key={v.id} label={v.size_label||'One size'} active={variantId===v.id} disabled={!(v.stock>0||v.allow_preorder)} onPress={()=>chooseVariant(v)}/>)}</View>
+ <View style={s.detailAccordion}><View style={s.detailAccordionHead}><Pressable accessibilityRole="button" accessibilityLabel={'Size: '+(chosen?.size_label||'Choose a size')} accessibilityState={{expanded:sizeExpanded}} disabled={!detailReady||!sizeOptions.length} onPress={()=>{setSizeExpanded(v=>!v);setColorExpanded(false);}} style={s.detailSizeToggle}><Text style={s.label}>Size</Text><View style={s.detailAccordionValue}><Text style={[s.detailAccordionText,!chosen&&s.muted]} numberOfLines={2}>{chosen?.size_label||'Choose a size'}</Text><Icon name={sizeExpanded?'chevron-up':'chevron-down'} size={20} color={COLORS.muted}/></View></Pressable><SizeGuide key={detail.id} product={detail} gender={gender} selectedSize={chosen?.size_label} availableSizes={sizeOptions.map(v=>v.size_label)}/></View>{sizeExpanded&&<View style={s.detailAccordionBody}><View style={s.chips}>{sizeOptions.map(v=><Chip key={v.id} label={v.size_label||'One size'} active={variantId===v.id} disabled={!(v.stock>0||v.allow_preorder)} onPress={()=>chooseVariant(v)}/>)}</View></View>}</View>
  {!detailReady&&!detailError&&<View style={s.sectionRow}><ActivityIndicator color={COLORS.red}/><Text style={s.muted}>Loading available sizes and colors…</Text></View>}
  {!!detailError&&<View style={s.summary}><Text style={s.notice}>{detailError}</Text><Action secondary label="Retry sizes" onPress={()=>setDetailRequest(v=>v+1)}/></View>}
  {detailReady&&!sizeOptions.length&&<Text style={s.muted}>{selectedPhotoUrl&&colorOptions.length>0&&!color?'Choose a color to see available sizes.':'No variants available for this selection.'}</Text>}
@@ -1468,6 +1497,18 @@ export default function App(){return <SafeAreaProvider><Store/></SafeAreaProvide
 
 const s=StyleSheet.create({
  photoChoicePanel:{...crystalSurface,borderRadius:12,borderColor:COLORS.line,borderWidth:1,padding:10,gap:8,backgroundColor:COLORS.card},
+ photoChoiceCompact:{...crystalSurface,flexDirection:'row',alignItems:'center',gap:8,borderRadius:13,borderColor:COLORS.line,borderWidth:1,padding:7,backgroundColor:COLORS.card},
+ photoChoiceCompactImage:{width:52,height:45,borderRadius:7,backgroundColor:COLORS.media,flexShrink:0},
+ photoChoiceCaption:{fontSize:10,color:COLORS.muted,fontWeight:'700'},
+ photoChoiceColor:{fontSize:13,color:COLORS.text,fontWeight:'800'},
+ photoChoiceMiniButton:{flexDirection:'row',alignItems:'center',gap:3,paddingHorizontal:7,paddingVertical:8,borderRadius:9,borderWidth:1,borderColor:COLORS.line,backgroundColor:COLORS.solid,flexShrink:0},
+ photoChoiceMiniText:{fontSize:10,fontWeight:'800',color:COLORS.text},
+ detailAccordion:{...crystalSurface,borderRadius:12,borderWidth:1,borderColor:COLORS.line,backgroundColor:COLORS.card,overflow:'hidden'},
+ detailAccordionHead:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:9,paddingHorizontal:12,minHeight:47},
+ detailAccordionValue:{flexDirection:'row',alignItems:'center',justifyContent:'flex-end',gap:8,flex:1,minWidth:0},
+ detailAccordionText:{fontSize:13,color:COLORS.red,fontWeight:'800',textAlign:'right',flexShrink:1},
+ detailAccordionBody:{padding:10,paddingTop:0},
+ detailSizeToggle:{flex:1,flexDirection:'row',alignItems:'center',gap:8,paddingVertical:10,minHeight:44,minWidth:0},
  photoChoicePreview:{flexDirection:'row',alignItems:'center',gap:9},
  photoChoiceThumbnail:{width:62,height:58,borderRadius:7,backgroundColor:COLORS.media,flexShrink:0},
  bagTitleRow:{flexDirection:'row',alignItems:'center',gap:8},
