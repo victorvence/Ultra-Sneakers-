@@ -5,7 +5,7 @@
 import { useState, useEffect } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import Link from 'next/link';
-import AdminPushAlerts, { revokeAdminPushOnLogout } from './AdminPushAlerts';
+import { revokeAdminPushOnLogout } from './AdminPushAlerts';
 import { createClient } from '@supabase/supabase-js';
 
 const supabase = createClient(
@@ -39,7 +39,8 @@ const modules = [
   { icon: '🏷', name: 'Discount Coupons', path: '/coupons', permission: 'coupons', ready: true },
   { icon: '📢', name: 'Advertising & Promotions', path: '/advertisements', permission: 'advertisements', ready: true },
   { icon: '🔐', name: 'Team & Access', path: '/team', ownerOnly: true, ready: true },
-  { icon: '⚙', name: 'Settings', path: '/settings', ownerOnly: true, ready: true }
+  { icon: '⚙', name: 'Settings', path: '/settings', ownerOnly: true, ready: true },
+  { icon: '🔔', name: 'Notification Settings', path: '/settings/notifications', ownerOnly: true, ready: true }
 ];
 
 export default function AdminMenu({children}) {
@@ -275,7 +276,6 @@ export default function AdminMenu({children}) {
           {notificationsOpen && (
             <div className="us-notification-panel" role="region" aria-label="Notifications">
               <strong>Notifications</strong>
-              {access?.owner && <AdminPushAlerts supabase={supabase} recipientId={recipientId}/>}
               {notificationsError && <p role="alert">{notificationsError}</p>}
               {notifications.filter(item => !item.read_at).length === 0 && !notificationsError && <p>No unread notifications.</p>}
               {notifications.filter(item => !item.read_at).map((item) => {
@@ -418,6 +418,7 @@ export default function AdminMenu({children}) {
 
       {pageAllowed ? <>
         {currentModule?.permission && access?.permissions?.[currentModule.permission]==='read' && <p role="status" style={{margin:'12px auto',maxWidth:1100,padding:12,border:'1px solid #6d6475',borderRadius:10}}>View-only access. Changes are blocked by the server.</p>}
+        {pathname==='/settings' && access?.owner && <div style={{maxWidth:1100,margin:'16px auto 0',padding:'0 20px'}}><Link href='/settings/notifications' style={{display:'block',border:'1px solid #62718b',borderRadius:12,padding:'14px 16px',background:'#1f2d44',color:'#fff',fontWeight:700,textDecoration:'none'}}>🔔 Notification Settings ›</Link></div>}
         {children}
       </> : <main><section className="card"><h2>Access restricted</h2><p>You do not have permission to open this module.</p>{visibleModules[0]&&<Link href={visibleModules[0].path}>Go to {visibleModules[0].name}</Link>}</section></main>}
       <style jsx global>{`
