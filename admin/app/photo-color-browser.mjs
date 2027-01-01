@@ -1,4 +1,4 @@
-import {pixelSuggestion,labelSuggestion} from './photo-color-suggestions.mjs';
+import {pixelSuggestion,capPixelSuggestion,labelSuggestion} from './photo-color-suggestions.mjs';
 const imageFromFile=async file=>{
  const url=URL.createObjectURL(file);
  try{
@@ -7,13 +7,14 @@ const imageFromFile=async file=>{
   return image;
  }finally{URL.revokeObjectURL(url);}
 };
-export async function suggestPixels(file,inventory){
+export async function suggestPixels(file,inventory,kind){
  const image=await imageFromFile(file);
  const width=Math.max(8,Math.round(112*image.naturalWidth/Math.max(image.naturalWidth,image.naturalHeight))),height=Math.max(8,Math.round(112*image.naturalHeight/Math.max(image.naturalWidth,image.naturalHeight)));
  const c=document.createElement('canvas');c.width=width;c.height=height;
  const ctx=c.getContext('2d',{willReadFrequently:true});if(!ctx)return null;
  ctx.drawImage(image,0,0,width,height);
- return pixelSuggestion(ctx.getImageData(0,0,width,height).data,width,height,inventory);
+ const pixels=ctx.getImageData(0,0,width,height).data;
+ return kind==='caps'?capPixelSuggestion(pixels,width,height,inventory):pixelSuggestion(pixels,width,height,inventory);
 }
 let worker=null,initializing=null;
 const stop=()=>{const old=worker,p=initializing;worker=null;initializing=null;if(old)void old.terminate().catch(()=>{});else if(p)void p.then(w=>w.terminate()).catch(()=>{});};
@@ -25,17 +26,20 @@ async function getWorker(){
  }
  return worker||initializing;
 }
-export async function suggestPrintedColor(file,inventory,signal){
+export async function suggestPrintedColor(file,inventory,signal,kind){
  if(signal?.aborted)return null;
  const image=await imageFromFile(file),w=image.naturalWidth,h=image.naturalHeight;
  if(w<180||h<120)return null;
  const c=document.createElement('canvas');
- const target=1000,top=Math.max(100,Math.min(450,Math.round(target*h/w*.20/.72))),bottom=Math.max(120,Math.min(450,Math.round(target*h/w*.25/.90)));
- c.width=target;c.height=top+bottom+20;const ctx=c.getContext('2d');
+ // Crop printed metadata instead of the whole marble stage and icons.
+ // On caps, isolate the model line and the left color label (often two lines).
+ const target=1000;
+ const regions=kind==='caps'?[[.02,.10,.50,.19],[.025,.89,.24,.975]]:[[0,0,.72,.20],[0,.75,.90,1]];
+ const rects=regions.map(([x0,y0,x1,y1])=>{const sw=Math.round(w*(x1-x0)),sh=Math.round(h*(y1-y0));return {x:Math.round(w*x0),y:Math.round(h*y0),sw,sh,dh:Math.max(80,Math.min(450,Math.round(target*sh/sw)))}});
+ c.width=target;c.height=rects.reduce((sum,r)=>sum+r.dh,20);const ctx=c.getContext('2d');
  if(!ctx)return null;
  ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);
- ctx.drawImage(image,0,0,Math.round(w*.72),Math.round(h*.20),0,0,target,top);
- ctx.drawImage(image,0,Math.round(h*.75),Math.round(w*.90),Math.round(h*.25),0,top+20,target,bottom);
+ let dy=0;for(const r of rects){ctx.drawImage(image,r.x,r.y,r.sw,r.sh,0,dy,target,r.dh);dy+=r.dh+20;}
  const src=c.toDataURL('image/png');c.width=c.height=1;
  return await new Promise(resolve=>{
   let done=false;
@@ -48,7 +52,7 @@ export async function suggestPrintedColor(file,inventory,signal){
    if(done)return;
    await w.setParameters({tessedit_pageseg_mode:11});
    const out=await w.recognize(src);
-   if(!done)end(out.data.confidence>=45?labelSuggestion(out.data.text,inventory):null);
+   if(!done)end(labelSuggestion(out.data.text,inventory));
   }).catch(()=>end(null,true));
  });
 }
