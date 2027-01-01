@@ -9,6 +9,7 @@ import {createClient} from '@supabase/supabase-js';
 import * as Crypto from 'expo-crypto';
 import {ProductReviews,DeliveredReviews,ProductVideo} from './catalog-reviews';
 import CustomerNotificationBell from './customer-notification-bell';
+import SizeGuide from './size-guide';
 import {editorKind,inCatalogSection,catalogSections,sectionNames,sizesForKind} from './catalog-sections.mjs';
 import SpecialRequests,{SpecialRequestCard,SpecialRequestsSummary} from './special-requests';
 
@@ -1303,7 +1304,7 @@ function Store(){
  <Text style={s.small}>{[detail.brand||'ULTRA SNEAKERS',detail.category].filter(Boolean).join(' · ')}</Text><Text style={s.detailTitle}>{detail.name}</Text><Text style={s.detailPrice}>{CASH(detail.price_cents)}</Text><View style={s.shippingPanel}><Icon name="car-outline" size={21} color={COLORS.green}/><Text style={[s.muted,{flex:1}]}>{detail.shipping_included?'Shipping included in product price':'Shipping calculated at checkout'}</Text></View>
  {genderOptions.length>0&&<><Text style={s.label}>Category</Text><View style={s.chips}>{genderOptions.map(g=><Chip key={g} label={g} active={gender===g} onPress={()=>changeGender(g)}/>)}</View></>}
  {colorOptions.length>0&&<><Text style={s.label}>Color</Text><View style={s.chips}>{colorOptions.map(c=><Chip key={c} label={c} active={color===c} onPress={()=>changeColor(c)}/>)}</View></>}
- <Text style={s.label}>Size</Text><View style={s.chips}>{sizeOptions.map(v=><Chip key={v.id} label={v.size_label||'One size'} active={variantId===v.id} disabled={!(v.stock>0||v.allow_preorder)} onPress={()=>chooseVariant(v)}/>)}</View>
+ <View style={s.sectionRow}><Text style={s.label}>Size</Text><SizeGuide key={detail.id} product={detail} gender={gender} selectedSize={chosen?.size_label} availableSizes={sizeOptions.map(v=>v.size_label)}/></View><View style={s.chips}>{sizeOptions.map(v=><Chip key={v.id} label={v.size_label||'One size'} active={variantId===v.id} disabled={!(v.stock>0||v.allow_preorder)} onPress={()=>chooseVariant(v)}/>)}</View>
  {!sizeOptions.length&&<Text style={s.muted}>No variants available for this selection.</Text>}
  {chosen&&<><Text style={s.label}>Availability</Text><View style={s.chips}>{chosen.stock>0&&<Chip label="In stock" active={fulfillment==='stock'} onPress={()=>{setFulfillment('stock');setQuantity(1);setDetailMsg('');}}/>}{chosen.allow_preorder&&<Chip label="Pre-order" active={fulfillment==='preorder'} onPress={()=>{setFulfillment('preorder');setQuantity(1);setDetailMsg('');}}/>}</View>{fulfillment==='preorder'&&<Text style={s.muted}>Estimated pre-order lead time: {chosen.preorder_delivery_days||'—'} days.</Text>}<Text style={s.label}>Quantity</Text>{counter(quantity,()=>{setQuantity(n=>Math.max(1,n-1));setDetailMsg('');},()=>{setQuantity(n=>n+1);setDetailMsg('');},quantity<available(chosen,fulfillment),quantity>1)}</>}
  <View style={s.sectionRow}><Text style={s.label}>Item subtotal</Text><Text style={s.detailPrice}>{CASH(detail.price_cents*quantity)}</Text></View>

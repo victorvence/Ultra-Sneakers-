@@ -1,0 +1,33 @@
+import assert from 'node:assert/strict';
+import {footwearRows,clothingRows,normalizedAlpha,formatRange,parseWaistSize,parseBeltLength,isFootwearKind} from './size-guide-data.mjs';
+const get=(gender,us)=>footwearRows[gender].find(r=>r.us===us);
+assert.deepEqual(get('men',9),{us:9,br:40.5,uk:8,eu:42.5,jp:27,footCm:26.2,footIn:10.31});
+assert.deepEqual(get('women',9),{us:9,br:39,uk:6.5,eu:40.5,jp:26.0,footCm:25.4,footIn:10});
+assert.equal(get('men',13).br,46);
+assert.equal(get('men',13.5).br,null);
+assert.equal(get('women',5).footCm,22);
+assert.equal(get('women',4.5).br,null);
+assert.equal(get('women',12).br,43);
+assert.equal(get('women',12.5).br,null);
+for(const list of Object.values(footwearRows)){
+ assert.equal(list.length,26);
+ assert.equal(list[0].us,3.5);
+ assert.equal(list.at(-1).us,16);
+ assert.ok(list.every((r,i)=>i===0||r.footCm>list[i-1].footCm));
+}
+const man=clothingRows('men').find(r=>r.size==='M');
+assert.equal(man.br,'M');assert.equal(man.eu,'M');assert.equal(man.uk,'M');
+const woman=clothingRows('women').find(r=>r.size==='S');
+assert.equal(woman.br,'P');assert.equal(woman.eu,'36–38');assert.equal(woman.us,'4–6');
+assert.equal(clothingRows('women').find(r=>r.size==='3XL').eu,null);
+assert.equal(clothingRows('women',['5XL']).at(-1).br,null);
+assert.equal(normalizedAlpha('xxl'),'2XL');
+assert.equal(normalizedAlpha('xxs'),'XXS');
+assert.equal(formatRange([29,32],'cm'),'74–81');
+assert.deepEqual(parseWaistSize('W32/L30'),{label:'W32/L30',waistIn:32,waistCm:81.3,inseamIn:30,inseamCm:76.2});
+assert.equal(parseWaistSize('32'),null);
+assert.deepEqual(parseBeltLength('85 cm'),{label:'85 cm',cm:85,in:33.46});
+assert.equal(parseBeltLength('85'),null);
+for(const k of ['sneakers','slides','heels','boots'])assert.equal(isFootwearKind(k),true);
+assert.equal(isFootwearKind('pants'),false);
+console.log('Size guide: reference rows and conversion tests passed');
