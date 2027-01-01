@@ -19,6 +19,7 @@ import {catalogPhotos,photoMatch,photoEligibleVariants,canBuyPhoto,photoCartKey,
 import {getCatalog,getProductVariants,getCartVariants,cartVariantKey,matchesAvailability} from './catalog-api.mjs';
 import {editorKind,inCatalogSection,catalogSections,sectionNames,sizesForKind} from './catalog-sections.mjs';
 import SpecialRequests,{SpecialRequestCard,SpecialRequestsSummary} from './special-requests';
+import ColorRequest from './color-request';
 
 const ULTRA_MARK=require('./assets/ultra-mark.png');
 function BrandMark({size=44}){
@@ -813,7 +814,7 @@ function CustomerSupport({session,close,signIn,context,onContextSent,onOpenReque
  async function refreshMedia(m,force=false){
   if(!m.attachment_path||signing.current.has(m.id)||(!force&&Date.now()-(urlTimes.current[m.id]||0)<55*60*1000))return;
   signing.current.add(m.id);urlTimes.current[m.id]=Date.now();
-  try{const {data,error}=await db.storage.from('support-private').createSignedUrl(m.attachment_path,3600);if(error||!data?.signedUrl)throw error||Error('Attachment unavailable');if(alive.current){V(old=>({...old,[m.id]:data.signedUrl}));}}
+  try{const {data,error}=await db.storage.from(m.is_color_request?'special-requests-private':'support-private').createSignedUrl(m.attachment_path,3600);if(error||!data?.signedUrl)throw error||Error('Attachment unavailable');if(alive.current){V(old=>({...old,[m.id]:data.signedUrl}));}}
   catch{if(alive.current)V(old=>({...old,[m.id]:null}));}
   finally{signing.current.delete(m.id);}
  }
@@ -833,7 +834,7 @@ function CustomerSupport({session,close,signIn,context,onContextSent,onOpenReque
  async function download(m){
   if(m.attachment_type!=='image')return;
   if(Platform.OS!=='web'){if(urls[m.id])Linking.openURL(urls[m.id]);return;}
-  try{const {data,error}=await db.storage.from('support-private').download(m.attachment_path);if(error)throw error;const url=globalThis.URL.createObjectURL(data),a=document.createElement('a');a.href=url;a.download=m.attachment_path.split('/').pop();document.body.appendChild(a);a.click();a.remove();setTimeout(()=>globalThis.URL.revokeObjectURL(url),30000);}catch(e){E(e.message||'Unable to download photo.');}
+  try{const {data,error}=await db.storage.from(m.is_color_request?'special-requests-private':'support-private').download(m.attachment_path);if(error)throw error;const url=globalThis.URL.createObjectURL(data),a=document.createElement('a');a.href=url;a.download=m.attachment_path.split('/').pop();document.body.appendChild(a);a.click();a.remove();setTimeout(()=>globalThis.URL.revokeObjectURL(url),30000);}catch(e){E(e.message||'Unable to download photo.');}
  }
  const disabled=busy||blocked||!ready, canSend=!!body.trim()||!!pending||!!context;
  async function startVoice(){
@@ -899,7 +900,7 @@ function CustomerSupport({session,close,signIn,context,onContextSent,onOpenReque
        <View style={[cs.messageGroup,own&&{alignItems:'flex-end'}]}>
         <View style={[cs.bubble,own?cs.outgoing:cs.incoming,!!m.attachment_path&&cs.mediaBubble]}>
          {renderMedia(m)}
-         {!!m.special_request_id&&<Pressable accessibilityRole="button" onPress={()=>onOpenRequest(m.special_request_id)} style={{borderWidth:1,borderColor:'#9cb5d655',borderRadius:11,padding:9,gap:3,marginBottom:5}}><Text style={{color:COLORS.red,fontWeight:'800'}}>SPECIAL REQUEST #{m.special_request_id.slice(0,8).toUpperCase()}</Text><Text style={cs.messageText}>View request ›</Text></Pressable>}{!!m.product_ref_id&&<Pressable accessibilityRole="button" onPress={()=>onOpenProduct(m.product_ref_id)} style={{borderWidth:1,borderColor:'#9cb5d655',borderRadius:11,padding:9,gap:3,marginBottom:5}}><Text style={{color:COLORS.red,fontWeight:'800'}}>VIEW PRODUCT ›</Text></Pressable>}
+         {!!m.special_request_id&&<Pressable accessibilityRole="button" onPress={()=>onOpenRequest(m.special_request_id)} style={{borderWidth:1,borderColor:'#9cb5d655',borderRadius:11,padding:9,gap:3,marginBottom:5}}><Text style={{color:COLORS.red,fontWeight:'800'}}>{m.is_color_request?'COLOR REQUEST':'SPECIAL REQUEST'} #{m.special_request_id.slice(0,8).toUpperCase()}</Text><Text style={cs.messageText}>View request ›</Text></Pressable>}{!!m.product_ref_id&&<Pressable accessibilityRole="button" onPress={()=>onOpenProduct(m.product_ref_id)} style={{borderWidth:1,borderColor:'#9cb5d655',borderRadius:11,padding:9,gap:3,marginBottom:5}}><Text style={{color:COLORS.red,fontWeight:'800'}}>VIEW PRODUCT ›</Text></Pressable>}
 
          {!!m.body&&<Text selectable style={[cs.messageText,!!m.attachment_path&&{paddingHorizontal:5,paddingBottom:3}]}>{m.body.split(/(https?:\/\/[^\s]+)/g).map((v,i)=>/^https?:\/\//.test(v)?<Text key={i} style={cs.link} onPress={()=>{try{const u=new globalThis.URL(v);const id=u.searchParams.get('product');if(u.origin==='https://ultra-sneakers.pages.dev'&&u.pathname==='/'&&id){onOpenProduct(id);return;}}catch{}Linking.openURL(v);}}>{v}</Text>:v)}</Text>}
         </View>
@@ -1024,6 +1025,7 @@ function Store(){
  const [visualSearchOpen,setVisualSearchOpen]=useState(false);
  const [supportOpen,setSupportOpen]=useState(false),[supportContext,setSupportContext]=useState(null),[specialFocus,setSpecialFocus]=useState('');
  const [specialMode,setSpecialMode]=useState('new'),[specialBack,setSpecialBack]=useState('home');
+ const [colorRequestOpen,setColorRequestOpen]=useState(false),[pendingColorProduct,setPendingColorProduct]=useState('');
  const [orderFocus,setOrderFocus]=useState(null);
  const [heroBanner,setHeroBanner]=useState(null);
  const heroRefreshRef=useRef(null),advertisementRefreshRef=useRef(null),ordersRefreshRef=useRef(null),summaryRefreshRef=useRef(null),specialRefreshRef=useRef(null),pullRunRef=useRef(false);
@@ -1250,7 +1252,7 @@ function Store(){
   if(!preserveCheckoutIntent){checkoutRedirect.current=false;if(next!=='checkout')setDirectPurchase(null);}
   if(next==='home')clearCatalogFilters();
   if(next!=='account')setOrderFocus(null);
-  setSelectedProduct(null);setTab(next);scroll.current?.scrollTo({y:0,animated:false});
+  setColorRequestOpen(false);setSelectedProduct(null);setTab(next);scroll.current?.scrollTo({y:0,animated:false});
  }
  function openCheckout(){
   if((!directPurchase&&!canCheckout)||navigationLock.current)return;
@@ -1288,6 +1290,7 @@ function Store(){
  const openProduct=useCallback(p=>{
   setSelectedProduct(p.id);setPhoto(0);setSelectedPhotoUrl(catalogPhotos(p)[0]||'');setManualColorOnly(false);setPhotoExplicitConfirmed(false);setColorExpanded(false);setSizeExpanded(false);setPhotoReferenceConfirmed(false);setGender('');setColor('');setVariantId('');setQuantity(1);setFulfillment('stock');setDetailMsg('');setDetailRequest(v=>v+1);scroll.current?.scrollTo({y:0,animated:false});
  },[]);
+ useEffect(()=>{if(!session?.user?.id||!pendingColorProduct||!catalogReady)return;const p=productMap.get(pendingColorProduct);setPendingColorProduct('');if(p){navigate('shop');openProduct(p);setColorRequestOpen(true);}},[session?.user?.id,pendingColorProduct,catalogReady,productMap,openProduct]);
  function applyGalleryChoice(uri,changed=false,preferredColor){
   if(!detailReady)return;
   const prior={gender,color:preferredColor??color,variantId,referenceConfirmed:photoReferenceConfirmed};
@@ -1439,6 +1442,7 @@ function Store(){
  {selectedPhotoUrl&&selectedPhotoMatch?.kind==='reference'&&<View style={s.photoChoicePanel}><Text style={s.small}>This photo has no verified color link. The selected color controls fulfillment; the image will be attached as a reference for the store. If you are unsure, open a special request and upload a screenshot of this photo.</Text><Action secondary label={photoReferenceConfirmed?'Photo and color confirmed':'Confirm photo and color'} disabled={photoReferenceConfirmed||(colorOptions.length>0&&!color)} icon="checkmark-circle-outline" onPress={()=>setPhotoReferenceConfirmed(true)}/><Pressable accessibilityRole="button" onPress={requestPhotoVersion}><Text style={s.red}>Open special request ›</Text></Pressable></View>}
  {selectedPhotoUrl&&selectedPhotoMatch?.kind==='invalid'&&<Action secondary label="Open special request" onPress={requestPhotoVersion}/>}
  <View style={s.detailAccordion}><View style={s.detailAccordionHead}><Pressable accessibilityRole="button" accessibilityLabel={'Size: '+(chosen?.size_label||'Choose a size')} accessibilityState={{expanded:sizeExpanded}} disabled={!detailReady||!sizeOptions.length} onPress={()=>{setSizeExpanded(v=>!v);setColorExpanded(false);}} style={s.detailSizeToggle}><Text style={s.label}>Size</Text><View style={s.detailAccordionValue}><Text style={[s.detailAccordionText,!chosen&&s.muted]} numberOfLines={2}>{chosen?.size_label||'Choose a size'}</Text><Icon name={sizeExpanded?'chevron-up':'chevron-down'} size={20} color={COLORS.muted}/></View></Pressable><SizeGuide key={detail.id} product={detail} gender={gender} selectedSize={chosen?.size_label} availableSizes={sizeOptions.map(v=>v.size_label)}/></View>{sizeExpanded&&<View style={s.detailAccordionBody}><View style={s.chips}>{sizeOptions.map(v=><Chip key={v.id} label={v.size_label||'One size'} active={variantId===v.id} disabled={!(v.stock>0||v.allow_preorder)} onPress={()=>chooseVariant(v)}/>)}</View></View>}</View>
+ <Pressable accessibilityRole="button" accessibilityLabel="Request Your Own Color" onPress={()=>setColorRequestOpen(true)} style={[s.detailAccordion,{flexDirection:'row',alignItems:'center',gap:9,padding:10}]}><View style={{padding:7,borderRadius:10,backgroundColor:'#ff9db41c'}}><Icon name="camera-outline" size={21} color={COLORS.red}/></View><View style={{flex:1,minWidth:0}}><Text style={{color:COLORS.text,fontWeight:'800',fontSize:13}}>Request Your Own Color</Text><Text style={s.small}>Send us a reference photo</Text></View><Icon name="chevron-forward" size={19} color={COLORS.red}/></Pressable>
  {!detailReady&&!detailError&&<View style={s.sectionRow}><ActivityIndicator color={COLORS.red}/><Text style={s.muted}>Loading available sizes and colors…</Text></View>}
  {!!detailError&&<View style={s.summary}><Text style={s.notice}>{detailError}</Text><Action secondary label="Retry sizes" onPress={()=>setDetailRequest(v=>v+1)}/></View>}
  {detailReady&&!sizeOptions.length&&<Text style={s.muted}>{selectedPhotoUrl&&colorOptions.length>0&&!color?'Choose a color to see available sizes.':'No variants available for this selection.'}</Text>}
@@ -1490,6 +1494,7 @@ function Store(){
  </View></View>}
  <Modal transparent visible={!!quantityRow&&!detail&&tab==='bag'} animationType="fade" onRequestClose={()=>setQuantityLine(null)}><View style={s.bagModalOverlay}><Pressable style={StyleSheet.absoluteFill} accessibilityLabel="Close quantity picker" onPress={()=>setQuantityLine(null)}/><View style={s.bagModal}><View style={s.sectionRow}><Text style={s.h2}>Select quantity</Text><Pressable accessibilityRole="button" accessibilityLabel="Close quantity picker" onPress={()=>setQuantityLine(null)} style={s.bagRemove}><Icon name="close" size={24}/></Pressable></View><Text style={s.muted}>{quantityRow?.p?.name||''}</Text><ScrollView style={{maxHeight:300}} contentContainerStyle={{gap:6,paddingVertical:4}}>{Array.from({length:quantityLimit},(_,i)=>i+1).map(n=><Pressable key={n} accessibilityRole="radio" accessibilityState={{checked:quantityRow?.quantity===n}} onPress={()=>setBagQuantity(quantityRow,n)} style={[s.bagQuantityOption,quantityRow?.quantity===n&&s.bagFilterActive]}><Text style={s.label}>{n}</Text>{quantityRow?.quantity===n&&<Icon name="checkmark-circle" color={COLORS.red}/>}</Pressable>)}</ScrollView></View></View></Modal>
  <View pointerEvents="box-none" style={[s.nav,cartDock.docked&&s.navDocked,cartDock.navSafeStyle]}>{[['home','home','Home'],['shop','grid','Shop'],['favorites','heart','Favorites'],['bag','cart','Cart'],['account','person','Account']].map(([value,icon,label])=><Pressable key={value} accessibilityRole="tab" accessibilityState={{selected:tab===value||(tab==='checkout'&&value==='bag')}} onPress={()=>navigate(value)} style={({pressed})=>[s.navButton,(tab===value||(tab==='checkout'&&value==='bag'))&&s.navButtonActive,pressed&&{transform:[{scale:.94}]}]}><View style={[s.navIcon, (tab===value||(tab==='checkout'&&value==='bag'))&&s.navIconActive]}><GlassNavIcon name={icon} avatar={session?.user?.user_metadata?.store_avatar}/>{value==='bag'&&count>0&&<View style={s.navBadge}><Text style={s.countBadgeText}>{count>99?'99+':count}</Text></View>}</View><Text style={[s.navLabel,(tab===value||(tab==='checkout'&&value==='bag'))&&s.red]}>{label}</Text></Pressable>)}</View>
+ {colorRequestOpen&&detail?<ColorRequest key={detail.id+':'+(session?.user?.id||'guest')} db={db} product={detail} variants={options} ready={detailReady} session={session} initialGender={gender} initialSize={chosen?.size_label} renderIcon={(name,size)=><Icon name={name} size={size} color={COLORS.text}/>} onClose={()=>setColorRequestOpen(false)} onSignIn={()=>{setPendingColorProduct(detail.id);setColorRequestOpen(false);navigate('account');}} onSent={()=>{setColorRequestOpen(false);setSupportContext(null);setSupportOpen(true);}}/>:null}
  {supportOpen?<CustomerSupport key={session?.user?.id||'guest'} session={session} context={supportContext} onContextSent={()=>setSupportContext(null)} onOpenRequest={id=>{setSupportOpen(false);setSupportContext(null);setSpecialFocus(id);setSpecialMode('list');setSpecialBack('account');navigate('special');}} onOpenProduct={id=>{setSupportOpen(false);setSupportContext(null);heroNavigate('https://ultra-sneakers.pages.dev/?product='+encodeURIComponent(id));}} onOpenOrder={(id,number)=>{setSupportOpen(false);setSupportContext(null);setOrderFocus({id,number});navigate('account');}} close={()=>{setSupportOpen(false);setSupportContext(null);}} signIn={()=>{setSupportOpen(false);setSupportContext(null);navigate('account');}}/>:null}
  </SafeAreaView>;
 }
