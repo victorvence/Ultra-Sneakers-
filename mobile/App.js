@@ -776,7 +776,6 @@ function StoreAdvertisements({onNavigate,refreshRef}){
  </View>;
 }
 
-const CHAT_WALLPAPER=require('./assets/chat-wallpaper.webp');
 const chatTime=value=>{const d=new Date(value);return Number.isNaN(d.getTime())?'':d.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'});};
 function chatDate(value){
  const d=new Date(value);if(Number.isNaN(d.getTime()))return '';
@@ -881,19 +880,17 @@ function CustomerSupport({session,close,signIn,context,onContextSent,onOpenReque
   </View>;
  }
  return <KeyboardAvoidingView behavior={Platform.OS==='ios'?'padding':undefined} style={cs.screen}>
-  <View style={cs.header}><ChatButton icon="chevron-back" label="Close chat" onPress={close}/><ChatAvatar/><View style={{flex:1,minWidth:0,gap:3}}><Text style={cs.headerTitle} numberOfLines={1}>ULTRA SNEAKERS</Text><Text style={cs.headerSubtitle}>Customer support</Text></View><View accessibilityLabel="Private conversation" style={cs.privacyIcon}><Icon name="lock-closed-outline" size={17} color={COLORS.red}/></View></View>
-  {!uid?<View style={cs.conversation}><Image source={CHAT_WALLPAPER} accessible={false} resizeMode="cover" style={cs.wallpaper}/><View style={{flex:1,justifyContent:'flex-end',padding:20}}><View style={cs.guestCard}><ChatAvatar/><Text style={{fontSize:20,fontWeight:'800',color:COLORS.text}}>Sign in to chat</Text><Text style={{fontSize:14,color:COLORS.muted,textAlign:'center'}}>Your messages are private to your account.</Text><Action label="Sign in" onPress={signIn}/></View></View></View>:<>
+  <View style={cs.header}><ChatButton icon="chevron-back" label="Close chat" onPress={close}/><ChatAvatar/><View style={{flex:1,minWidth:0,gap:3}}><Text style={cs.headerTitle} numberOfLines={1}>Ultra Sneakers</Text><Text style={cs.headerSubtitle}>Customer support</Text></View><View accessibilityLabel="Private conversation" style={cs.privacyIcon}><Icon name="lock-closed-outline" size={17} color={COLORS.red}/></View></View>
+  {!uid?<View style={cs.conversation}><View style={{flex:1,justifyContent:'center',padding:20}}><View style={cs.guestCard}><ChatAvatar/><Text style={{fontSize:20,fontWeight:'800',color:COLORS.text}}>Sign in to chat</Text><Text style={{fontSize:14,color:COLORS.muted,textAlign:'center'}}>Your messages are private to your account.</Text><Action label="Sign in" onPress={signIn}/></View></View></View>:<>
    <View style={cs.conversation}>
-    <Image source={CHAT_WALLPAPER} accessible={false} resizeMode="cover" style={cs.wallpaper}/>
-    <View pointerEvents="none" style={cs.wallpaperVeil}/>
     <ScrollView ref={list} style={{flex:1}} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} scrollEventThrottle={32} onScroll={e=>{const {contentOffset,contentSize,layoutMeasurement}=e.nativeEvent;nearBottom.current=contentSize.height-contentOffset.y-layoutMeasurement.height<110;}} onContentSizeChange={()=>{if(nearBottom.current)list.current?.scrollToEnd({animated:false});}} contentContainerStyle={cs.messages}>
      <View style={cs.privatePill}><Icon name="lock-closed-outline" size={12} color={COLORS.muted}/><Text style={cs.privateText}>Private conversation</Text></View>
      {!ready&&!error&&<ActivityIndicator color={COLORS.red}/>}
      {ready&&!rows.length&&<View style={cs.messageLine}><ChatAvatar small/><View style={[cs.bubble,cs.incoming]}><Text style={cs.messageText}>Welcome to Ultra Sneakers! How can we help you?</Text></View></View>}
      {entries.map(({m,own,newDay,showAvatar})=><React.Fragment key={m.id}>
       {newDay&&<Text style={cs.date}>{chatDate(m.created_at)}</Text>}
-      {m.order_ref_id?<View style={{alignSelf:'center',width:'92%',maxWidth:420,padding:14,backgroundColor:COLORS.solid,borderWidth:1,borderColor:'#f195b470',borderRadius:17,gap:7}}>
-       <Text style={{fontSize:11,letterSpacing:1.3,color:COLORS.red,fontWeight:'800'}}>SYSTEM · ORDER RECEIVED</Text>
+      {m.order_ref_id?<View style={cs.orderCard}>
+       <View style={cs.orderLabel}><Icon name="receipt" size={15} color={COLORS.red}/><Text style={cs.orderKicker}>Order received</Text></View>
        <Text style={{fontSize:18,color:COLORS.text,fontWeight:'800'}}>Order {m.system_order_number}</Text>
        <Text style={cs.messageText} selectable>{m.body}</Text>
        <Pressable accessibilityRole="button" accessibilityLabel={'View order '+m.system_order_number} onPress={()=>onOpenOrder(m.order_ref_id,m.system_order_number)} style={{borderWidth:1,borderColor:'#f195b470',borderRadius:10,padding:10,alignItems:'center'}}><Text style={{color:COLORS.red,fontWeight:'800'}}>View order ›</Text></Pressable>
@@ -902,11 +899,11 @@ function CustomerSupport({session,close,signIn,context,onContextSent,onOpenReque
        <View style={[cs.messageGroup,own&&{alignItems:'flex-end'}]}>
         <View style={[cs.bubble,own?cs.outgoing:cs.incoming,!!m.attachment_path&&cs.mediaBubble]}>
          {renderMedia(m)}
-         {!!m.special_request_id&&<Pressable accessibilityRole="button" onPress={()=>onOpenRequest(m.special_request_id)} style={{borderWidth:1,borderColor:'#9cb5d655',borderRadius:11,padding:9,gap:3,marginBottom:5}}><Text style={{color:COLORS.red,fontWeight:'800'}}>{m.is_color_request?'COLOR REQUEST':'SPECIAL REQUEST'} #{m.special_request_id.slice(0,8).toUpperCase()}</Text><Text style={cs.messageText}>View request ›</Text></Pressable>}{!!m.product_ref_id&&<Pressable accessibilityRole="button" onPress={()=>onOpenProduct(m.product_ref_id)} style={{borderWidth:1,borderColor:'#9cb5d655',borderRadius:11,padding:9,gap:3,marginBottom:5}}><Text style={{color:COLORS.red,fontWeight:'800'}}>VIEW PRODUCT ›</Text></Pressable>}
+         {!!m.special_request_id&&<Pressable accessibilityRole="button" onPress={()=>onOpenRequest(m.special_request_id)} style={{borderWidth:1,borderColor:'#9cb5d655',borderRadius:11,padding:9,gap:3,marginBottom:5}}><Text style={{color:COLORS.red,fontWeight:'800'}}>{m.is_color_request?'Color request':'Special request'} #{m.special_request_id.slice(0,8).toUpperCase()}</Text><Text style={cs.messageText}>View request ›</Text></Pressable>}{!!m.product_ref_id&&<Pressable accessibilityRole="button" onPress={()=>onOpenProduct(m.product_ref_id)} style={{borderWidth:1,borderColor:'#9cb5d655',borderRadius:11,padding:9,gap:3,marginBottom:5}}><Text style={{color:COLORS.red,fontWeight:'800'}}>View product ›</Text></Pressable>}
 
          {!!m.body&&<Text selectable style={[cs.messageText,!!m.attachment_path&&{paddingHorizontal:5,paddingBottom:3}]}>{m.body.split(/(https?:\/\/[^\s]+)/g).map((v,i)=>/^https?:\/\//.test(v)?<Text key={i} style={cs.link} onPress={()=>{try{const u=new globalThis.URL(v);const id=u.searchParams.get('product');if(u.origin==='https://ultra-sneakers.pages.dev'&&u.pathname==='/'&&id){onOpenProduct(id);return;}}catch{}Linking.openURL(v);}}>{v}</Text>:v)}</Text>}
+         <View style={cs.timestamp}><Text style={cs.timeText}>{chatTime(m.created_at)}</Text>{own&&<Icon name="checkmark" size={13} color={COLORS.red}/>}</View>
         </View>
-        <View style={cs.timestamp}><Text style={cs.timeText}>{chatTime(m.created_at)}</Text>{own&&<Icon name="checkmark" size={13} color={COLORS.red}/>}</View>
        </View>
       </View>}
      </React.Fragment>)}
@@ -928,30 +925,29 @@ function CustomerSupport({session,close,signIn,context,onContextSent,onOpenReque
 }
 const cs=StyleSheet.create({
  screen:{...(Platform.OS==='web'?{backgroundImage:CRYSTAL_BACKGROUND}:{}),position:'absolute',top:0,bottom:0,left:0,right:0,zIndex:100,backgroundColor:COLORS.bg},
- header:{...crystalWeb,flexDirection:'row',alignItems:'center',gap:10,paddingHorizontal:12,paddingVertical:12,backgroundColor:COLORS.solid,borderBottomWidth:1,borderBottomColor:COLORS.line},
- iconButton:{width:44,height:44,borderRadius:22,alignItems:'center',justifyContent:'center'},
- primaryButton:{backgroundColor:COLORS.action},darkButton:{backgroundColor:COLORS.field},
- headerTitle:{fontSize:15,fontWeight:'800',letterSpacing:.15,color:COLORS.text},headerSubtitle:{fontSize:12,color:COLORS.muted},
- privacyIcon:{width:36,height:36,borderRadius:18,backgroundColor:COLORS.tint,alignItems:'center',justifyContent:'center'},
- conversation:{flex:1,minHeight:0,backgroundColor:COLORS.bg,overflow:'hidden'},
- guestCard:{padding:18,borderRadius:24,backgroundColor:COLORS.solid,borderWidth:1,borderColor:COLORS.line,gap:12,alignItems:'center',maxWidth:380,width:'100%',alignSelf:'center'},
- wallpaper:{position:'absolute',width:'100%',height:'100%',left:0,top:0},
- wallpaperVeil:{position:'absolute',left:0,right:0,top:0,bottom:0,backgroundColor:'rgba(11,22,39,.80)'},
- messages:{paddingHorizontal:12,paddingTop:18,paddingBottom:18,gap:6,width:'100%',maxWidth:680,alignSelf:'center'},
- privatePill:{alignSelf:'center',flexDirection:'row',alignItems:'center',gap:5,paddingHorizontal:11,paddingVertical:6,borderRadius:16,backgroundColor:COLORS.solid,marginBottom:10},
- privateText:{fontSize:11,fontWeight:'600',color:COLORS.muted},
- date:{textAlign:'center',fontSize:11,fontWeight:'700',color:COLORS.muted,marginTop:12,marginBottom:5},
- messageLine:{flexDirection:'row',alignItems:'flex-end',gap:7,marginBottom:5},
+ header:{...crystalWeb,flexDirection:'row',alignItems:'center',gap:11,paddingHorizontal:12,paddingVertical:12,backgroundColor:'rgba(184,213,250,.13)',borderBottomWidth:1,borderBottomColor:COLORS.line},
+ iconButton:{...crystalSurface,width:44,height:44,borderRadius:22,backgroundColor:'rgba(184,213,250,.09)',alignItems:'center',justifyContent:'center'},
+ primaryButton:{backgroundColor:COLORS.action,borderColor:'rgba(255,183,206,.48)'},darkButton:{backgroundColor:'rgba(13,25,44,.74)'},
+ headerTitle:{fontSize:17,fontWeight:'700',color:COLORS.text},headerSubtitle:{fontSize:13,color:COLORS.muted},
+ privacyIcon:{...crystalSurface,width:38,height:38,borderRadius:19,backgroundColor:COLORS.tint,alignItems:'center',justifyContent:'center'},
+ conversation:{flex:1,minHeight:0,backgroundColor:'transparent',overflow:'hidden'},
+ guestCard:{...crystalSurface,padding:26,borderRadius:27,gap:14,alignItems:'center',maxWidth:420,width:'100%',alignSelf:'center'},
+ messages:{paddingHorizontal:14,paddingTop:18,paddingBottom:18,gap:4,width:'100%',maxWidth:680,alignSelf:'center'},
+ privatePill:{...crystalSurface,alignSelf:'center',flexDirection:'row',alignItems:'center',gap:6,paddingHorizontal:13,paddingVertical:7,borderRadius:18,marginBottom:12},
+ privateText:{fontSize:12,fontWeight:'500',color:COLORS.muted},
+ date:{alignSelf:'center',textAlign:'center',fontSize:12,fontWeight:'600',color:COLORS.muted,backgroundColor:'rgba(184,213,250,.13)',paddingHorizontal:14,paddingVertical:5,borderRadius:14,marginTop:14,marginBottom:8},
+ messageLine:{flexDirection:'row',alignItems:'flex-end',gap:7,marginBottom:4},
  ownLine:{justifyContent:'flex-end'},
- messageGroup:{maxWidth:'84%',minWidth:0,alignItems:'flex-start',gap:3},
- bubble:{paddingHorizontal:13,paddingVertical:10,borderRadius:19,borderWidth:1,maxWidth:'100%',gap:7},
- incoming:{backgroundColor:'rgba(96,128,174,.42)',borderColor:COLORS.line,borderBottomLeftRadius:6},
- outgoing:{backgroundColor:'#70273f',borderColor:'rgba(255,187,209,.24)',borderBottomRightRadius:6},
- messageText:{fontSize:15,lineHeight:21,color:COLORS.text,flexShrink:1},
+ messageGroup:{maxWidth:'84%',minWidth:0,alignItems:'flex-start',gap:2},
+ bubble:{...crystalWeb,paddingHorizontal:14,paddingVertical:9,borderRadius:21,borderWidth:1,maxWidth:'100%',gap:5},
+ incoming:{backgroundColor:'rgba(184,213,250,.15)',borderColor:'rgba(211,233,255,.28)',borderBottomLeftRadius:7},
+ outgoing:{backgroundColor:'rgba(207,74,119,.35)',borderColor:'rgba(255,187,209,.38)',borderBottomRightRadius:7},
+ messageText:{fontSize:16,lineHeight:23,color:COLORS.text,flexShrink:1},
  link:{color:'#b4d7ff',textDecorationLine:'underline'},
- timestamp:{flexDirection:'row',alignItems:'center',gap:4,paddingHorizontal:5},
- timeText:{fontSize:10,color:COLORS.muted,fontWeight:'500'},
- mediaBubble:{padding:5,paddingHorizontal:5,paddingVertical:5,backgroundColor:COLORS.solid},
+ timestamp:{alignSelf:'flex-end',flexDirection:'row',alignItems:'center',gap:4,paddingHorizontal:2},
+ timeText:{fontSize:11,color:COLORS.muted,fontWeight:'500'},
+ orderCard:{...crystalSurface,alignSelf:'center',width:'92%',maxWidth:420,padding:16,borderColor:'rgba(255,157,180,.42)',borderRadius:23,gap:8},orderLabel:{flexDirection:'row',alignItems:'center',gap:6},orderKicker:{fontSize:12,color:COLORS.red,fontWeight:'700'},
+ mediaBubble:{padding:6,paddingHorizontal:6,paddingVertical:6},
  mediaFrame:{overflow:'hidden',borderRadius:14,backgroundColor:COLORS.media,position:'relative'},
  expandOverlay:{position:'absolute',right:8,bottom:8,width:32,height:32,borderRadius:12,backgroundColor:'#171922b8',alignItems:'center',justifyContent:'center'},
  playOverlay:{position:'absolute',left:'50%',top:'50%',marginLeft:-24,marginTop:-24,width:48,height:48,borderRadius:24,backgroundColor:'#171922b8',alignItems:'center',justifyContent:'center'},
@@ -964,19 +960,19 @@ const cs=StyleSheet.create({
  progressFill:{backgroundColor:COLORS.action,height:'100%',borderRadius:4},
  alert:{backgroundColor:COLORS.tint,flexDirection:'row',alignItems:'center',gap:7,paddingHorizontal:12,borderTopWidth:1,borderColor:COLORS.line},
  blocked:{padding:12,backgroundColor:COLORS.tint,color:COLORS.red},
- composer:{...crystalWeb,backgroundColor:COLORS.solid,borderTopWidth:1,borderColor:COLORS.line,paddingHorizontal:10,paddingVertical:10,gap:10},
- composerRow:{flexDirection:'row',alignItems:'flex-end',gap:7,maxWidth:680,width:'100%',alignSelf:'center'},
- inputWrap:{flex:1,minWidth:0,flexDirection:'row',alignItems:'flex-end',borderRadius:25,backgroundColor:COLORS.field,borderWidth:1,borderColor:COLORS.line,minHeight:46,paddingHorizontal:14,overflow:'hidden'},
+ composer:{...crystalWeb,backgroundColor:'rgba(184,213,250,.08)',borderTopWidth:1,borderColor:COLORS.line,paddingHorizontal:10,paddingVertical:10,gap:10},
+ composerRow:{...crystalSurface,flexDirection:'row',alignItems:'flex-end',gap:5,maxWidth:680,width:'100%',alignSelf:'center',borderRadius:30,padding:4},
+ inputWrap:{flex:1,minWidth:0,flexDirection:'row',alignItems:'flex-end',borderRadius:25,backgroundColor:'transparent',minHeight:44,paddingHorizontal:9,overflow:'hidden'},
  input:{flex:1,fontSize:16,lineHeight:20,color:COLORS.text,paddingVertical:12,maxHeight:105,minWidth:0},
  recordRow:{flexDirection:'row',alignItems:'center',gap:10,maxWidth:680,width:'100%',alignSelf:'center',padding:8,backgroundColor:COLORS.tint,borderRadius:18},recordDot:{width:10,height:10,borderRadius:5,backgroundColor:COLORS.action},
  sending:{width:44,height:44,alignItems:'center',justifyContent:'center'},
- attachments:{flexDirection:'row',alignItems:'center',justifyContent:'space-around',gap:8,paddingVertical:6,maxWidth:680,width:'100%',alignSelf:'center'},
+ attachments:{...crystalSurface,flexDirection:'row',alignItems:'center',justifyContent:'space-around',gap:8,paddingVertical:8,paddingHorizontal:8,borderRadius:22,maxWidth:680,width:'100%',alignSelf:'center'},
  attachmentOption:{alignItems:'center',flex:1,gap:7,paddingVertical:5},
- attachmentIcon:{width:44,height:44,borderRadius:16,backgroundColor:COLORS.tint,alignItems:'center',justifyContent:'center'},
- attachmentLabel:{fontSize:11,fontWeight:'600',color:COLORS.muted,textAlign:'center'},
- pending:{flexDirection:'row',alignItems:'center',gap:9,padding:7,borderRadius:14,backgroundColor:COLORS.field,maxWidth:680,width:'100%',alignSelf:'center'},
+ attachmentIcon:{...crystalSurface,width:46,height:46,borderRadius:18,backgroundColor:COLORS.tint,alignItems:'center',justifyContent:'center'},
+ attachmentLabel:{fontSize:12,fontWeight:'600',color:COLORS.muted,textAlign:'center'},
+ pending:{...crystalSurface,flexDirection:'row',alignItems:'center',gap:9,padding:9,borderRadius:18,maxWidth:680,width:'100%',alignSelf:'center'},
  pendingPhoto:{width:45,height:45,borderRadius:9,backgroundColor:COLORS.tint,alignItems:'center',justifyContent:'center'},
- share:{backgroundColor:COLORS.solid,padding:12,maxHeight:320,gap:8},shareHeader:{flexDirection:'row',justifyContent:'space-between',alignItems:'center'},
+ share:{...crystalSurface,padding:14,maxHeight:320,gap:8},shareHeader:{flexDirection:'row',justifyContent:'space-between',alignItems:'center'},
  viewer:{flex:1,backgroundColor:'#101015'},viewerHeader:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',padding:10},viewerTitle:{fontSize:15,fontWeight:'700',color:'white'},viewerContent:{flex:1,minHeight:0,alignItems:'center',justifyContent:'center'}
 });
 function AccountCenter({session,orders,orderLoading,orderError,signOut,authBusy,openSupport,openRequests,checkoutConfig,initialOrders=false,initialWallet=false,orderFocus=null,onPullScope,summaryRefreshRef}){
