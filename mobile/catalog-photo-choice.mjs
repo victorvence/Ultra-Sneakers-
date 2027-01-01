@@ -36,3 +36,33 @@ export function photoCheckoutItems(rows){
  return rows.map(l=>({variant_id:l.variantId,quantity:l.quantity,fulfillment_type:l.kind,...(safePhotoUrl(l.selectedPhotoUrl)?{selected_photo_url:l.selectedPhotoUrl,...(l.photoReferenceConfirmed===true?{photo_reference_confirmed:true}:{})}:{})}))
   .sort((a,b)=>(a.variant_id+':'+a.fulfillment_type+':'+(a.selected_photo_url||'')).localeCompare(b.variant_id+':'+b.fulfillment_type+':'+(b.selected_photo_url||'')));
 }
+
+// Reconcile a visible gallery image with the actual inventory. A new image
+// never inherits a different color or a previously confirmed reference.
+export function gallerySelection(product,variants,uri,previous={},photoChanged=false){
+ const match=uri?photoMatch(product,variants,uri):null;
+ const eligible=photoEligibleVariants(variants,match);
+ const genders=[...new Set(eligible.map(v=>v.gender).filter(Boolean))];
+ const gender=genders.includes(previous.gender)?previous.gender:genders.includes('unisex')?'unisex':genders[0]||'';
+ const byGender=eligible.filter(v=>!gender||v.gender===gender);
+ const colors=[...new Set(byGender.map(color).filter(Boolean))];
+ let selectedColor='';
+ if(match?.kind==='linked'){
+  selectedColor=colors.length===1?colors[0]:colors.includes(previous.color)&&!photoChanged?previous.color:'';
+ }else if(match?.kind==='reference'){
+  selectedColor=!photoChanged&&colors.includes(previous.color)?previous.color:'';
+ }else if(!match){
+  selectedColor=colors.includes(previous.color)?previous.color:colors[0]||'';
+ }
+ const variant=byGender.find(v=>v.id===previous.variantId&&(!colors.length||v.color===selectedColor));
+ return {match,gender,color:selectedColor,variantId:variant?.id||'',referenceConfirmed:match?.kind==='reference'&&!photoChanged&&selectedColor===previous.color&&previous.referenceConfirmed===true};
+}
+// Stay on the current image when it already represents the chosen color;
+// otherwise choose the first verified photo for that color.
+export function photoForColor(product,variants,requestedColor,currentUri,gender){
+ const available=variants.filter(v=>v.color===requestedColor&&(!gender||v.gender===gender));
+ if(!available.length)return '';
+ const images=catalogPhotos(product,variants);
+ const valid=uri=>images.includes(uri)&&photoMatch(product,variants,uri).kind==='linked'&&photoMatch(product,variants,uri).colors.includes(requestedColor);
+ return valid(currentUri)?currentUri:images.find(valid)||'';
+}

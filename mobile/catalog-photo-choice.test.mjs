@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {catalogPhotos,photoMatch,photoEligibleVariants,canBuyPhoto,photoCartKey,skuUnits,photoCheckoutItems} from './catalog-photo-choice.mjs';
+import {catalogPhotos,photoMatch,photoEligibleVariants,canBuyPhoto,photoCartKey,skuUnits,photoCheckoutItems,gallerySelection,photoForColor} from './catalog-photo-choice.mjs';
 const a='https://store.example/a',b='https://store.example/b',c='https://store.example/c',d='https://store.example/d';
 const p={image_urls:[a,b],photo_color_map:{[a]:'Blue'}};
 const v=[{id:'v1',color:'Red',image_urls:[c]},{id:'v2',color:'Blue',image_urls:[d]},{id:'v3',color:'Blue',image_urls:[d]}];
@@ -24,3 +24,16 @@ assert.equal(payload.find(x=>x.selected_photo_url===b).photo_reference_confirmed
 assert.equal(payload.find(x=>x.selected_photo_url===a).photo_reference_confirmed,undefined);
 assert.equal(canBuyPhoto(null,null,false),true);
 console.log('Catalog photo mapping, explicit reference confirmation, split cart IDs and aggregate SKU quantities passed.');
+
+// Automatic gallery selection preserves only the matching variant, never stale SKU.
+const gProduct={image_urls:[a,b,c,d],photo_color_map:{[a]:'Blue',[b]:'Red',[d]:'Blue'}};
+const gVariants=[{id:'blue-9',gender:'unisex',color:'Blue',size_label:'9',stock:10,image_urls:[]},{id:'red-9',gender:'unisex',color:'Red',size_label:'9',stock:10,image_urls:[]},{id:'blue-women-9',gender:'women',color:'Blue',size_label:'9',stock:10,image_urls:[]},{id:'green-9',gender:'unisex',color:'Green',size_label:'9',stock:10,image_urls:[]}];
+let g=gallerySelection(gProduct,gVariants,a,{},true);assert.equal(g.gender,'unisex');assert.equal(g.color,'Blue');assert.equal(g.variantId,'');
+g=gallerySelection(gProduct,gVariants,b,{gender:'unisex',color:'Blue',variantId:'blue-9',referenceConfirmed:true},true);assert.equal(g.color,'Red');assert.equal(g.variantId,'');assert.equal(g.referenceConfirmed,false);
+g=gallerySelection(gProduct,gVariants,d,{gender:'unisex',color:'Blue',variantId:'blue-9'},true);assert.equal(g.variantId,'blue-9');
+g=gallerySelection(gProduct,gVariants,c,{gender:'unisex',color:'Blue',variantId:'blue-9',referenceConfirmed:true},true);assert.equal(g.match.kind,'reference');assert.equal(g.color,'');assert.equal(g.variantId,'');assert.equal(g.referenceConfirmed,false);
+g=gallerySelection(gProduct,gVariants,c,{gender:'unisex',color:'Blue',variantId:'blue-9',referenceConfirmed:true},false);assert.equal(g.variantId,'blue-9');assert.equal(g.referenceConfirmed,true);
+assert.equal(photoForColor(gProduct,gVariants,'Red',a,'unisex'),b);assert.equal(photoForColor(gProduct,gVariants,'Blue',d,'unisex'),d);assert.equal(photoForColor(gProduct,gVariants,'Blue',b,'unisex'),a);assert.equal(photoForColor(gProduct,gVariants,'Green',b,'unisex'),'');
+g=gallerySelection(gProduct,gVariants,'',{gender:'unisex',color:'Green'},false);assert.equal(g.color,'Green');assert.equal(g.match,null);
+assert.equal(gallerySelection(gProduct,gVariants,'https://unknown.test/no',{},true).match.kind,'invalid');
+console.log('Initial photo, swipe, different color, same-color angle, unlinked reference, and manual color fallback passed.');
