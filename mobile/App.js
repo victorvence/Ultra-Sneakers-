@@ -1285,7 +1285,7 @@ function Store(){
     {bagCheck(checked,()=>toggleBagLine(l.id),'Select '+(l.p?.name||'item'))}
     <Pressable accessibilityRole="button" accessibilityLabel={'View '+(l.p?.name||'product')} disabled={!l.p} onPress={()=>openProduct(l.p)}><ProductImage uri={firstImage(l.p)} style={s.bagPhoto}/></Pressable>
     <View style={s.bagItemInfo}>
-     <View style={s.bagItemTop}><View style={{flex:1,gap:3}}><Text style={s.brandLabel}>{l.p?.brand||'ULTRA SNEAKERS'}</Text><Text numberOfLines={2} style={s.productName}>{l.p?.name||(catalogReady?'Product unavailable':'Loading product…')}</Text></View><Pressable accessibilityRole="button" accessibilityLabel={'Remove '+(l.p?.name||'item')} onPress={()=>removeBagLine(l.id)} style={s.bagRemove}><Icon name="trash-outline" color={COLORS.muted} size={20}/></Pressable></View>
+     <View style={s.bagItemTop}><View style={{flex:1,gap:1}}><Text style={s.brandLabel}>{l.p?.brand||'ULTRA SNEAKERS'}</Text><Text numberOfLines={2} style={s.productName}>{l.p?.name||(catalogReady?'Product unavailable':'Loading product…')}</Text></View><Pressable accessibilityRole="button" accessibilityLabel={'Remove '+(l.p?.name||'item')} onPress={()=>removeBagLine(l.id)} style={s.bagRemove}><Icon name="trash-outline" color={COLORS.muted} size={20}/></Pressable></View>
      <Text style={s.small}>{l.v?[l.v.gender,l.v.color,l.v.size_label?'Size '+l.v.size_label:null].filter(Boolean).join(' · '):cartReady?'Variant unavailable':'Checking size and color…'}</Text>
      <View style={s.bagBadges}>{shipsFree(l)&&<View style={s.bagFreeTag}><Icon name="checkmark" size={13} color={COLORS.green}/><Text style={s.bagFreeText}>Free shipping</Text></View>}<Text style={[s.bagStatus,{color:l.kind==='preorder'?COLORS.amber:COLORS.green}]}>{l.kind==='preorder'?'Pre-order':'In stock'}</Text></View>
      <View style={s.sectionRow}><View style={{flexShrink:1}}><Text style={s.bagLinePrice}>{l.p?bagMoney(l.p.price_cents*l.quantity):'—'}</Text>{l.quantity>1&&l.p&&<Text style={s.small}>{bagMoney(l.p.price_cents)} each</Text>}</View>
@@ -1442,31 +1442,31 @@ const s=StyleSheet.create({
  bagFilterTextActive:{color:COLORS.red,fontWeight:'800'},
  bagShippingNotice:{flexDirection:'row',alignItems:'center',gap:8,backgroundColor:'rgba(65,163,114,.16)',borderRadius:10,padding:11},
  bagGroupTitle:{fontSize:14,fontWeight:'800',color:COLORS.muted,marginTop:4},
- bagItem:{...crystalSurface,backgroundColor:COLORS.card,borderRadius:8,borderWidth:1,borderColor:COLORS.line,padding:8,gap:6},
+ bagItem:{...crystalSurface,backgroundColor:COLORS.card,borderRadius:8,borderWidth:1,borderColor:COLORS.line,padding:6,gap:3},
  bagItemSelected:{borderColor:COLORS.line},
- bagItemMain:{flexDirection:'row',alignItems:'center',gap:8},
- bagPhoto:{width:96,height:108,borderRadius:6,backgroundColor:COLORS.media},
- bagItemInfo:{flex:1,gap:5,minWidth:0},
- bagItemTop:{flexDirection:'row',alignItems:'flex-start',gap:4},
+ bagItemMain:{flexDirection:'row',alignItems:'center',gap:6},
+ bagPhoto:{width:78,height:88,borderRadius:6,backgroundColor:COLORS.media},
+ bagItemInfo:{flex:1,gap:2,minWidth:0},
+ bagItemTop:{flexDirection:'row',alignItems:'flex-start',gap:3},
  bagRemove:{padding:5,minWidth:32,minHeight:32,alignItems:'center',justifyContent:'center'},
- bagBadges:{flexDirection:'row',gap:6,flexWrap:'wrap',alignItems:'center'},
- bagFreeTag:{flexDirection:'row',alignItems:'center',gap:3,backgroundColor:'rgba(65,163,114,.16)',borderRadius:5,paddingHorizontal:5,paddingVertical:3},
+ bagBadges:{flexDirection:'row',gap:4,flexWrap:'wrap',alignItems:'center'},
+ bagFreeTag:{flexDirection:'row',alignItems:'center',gap:3,backgroundColor:'rgba(65,163,114,.16)',borderRadius:5,paddingHorizontal:5,paddingVertical:2},
  bagFreeText:{color:COLORS.green,fontSize:12,fontWeight:'700',flexShrink:1},
  bagStatus:{fontSize:12,fontWeight:'700'},
- bagLinePrice:{color:COLORS.red,fontSize:19,fontWeight:'900'},
+ bagLinePrice:{color:COLORS.red,fontSize:18,fontWeight:'900'},
  bagQuantity:{borderWidth:1,borderColor:COLORS.line,borderRadius:8,flexDirection:'row',alignItems:'center',gap:10,paddingHorizontal:10,minHeight:36,backgroundColor:COLORS.bg},
- bagEta:{flexDirection:'row',alignItems:'center',gap:6,paddingLeft:8},
+ bagEta:{flexDirection:'row',alignItems:'center',gap:4,paddingLeft:6},
  cartScrollArea:{minHeight:0},
- cartPage:{paddingBottom:20},
+ cartPage:{paddingTop:10,paddingBottom:16,gap:9},
  // The cart total is a floating crystal capsule matching the navigation
  // below it, but both remain normal-flow siblings so they cannot overlap.
  bagFooter:{...crystalSurface,backgroundColor:'rgba(220,230,245,.11)',borderWidth:1,borderColor:'rgba(255,255,255,.34)',borderRadius:29,width:'96%',maxWidth:1024,alignSelf:'center',flexShrink:0,marginTop:4,...(Platform.OS==='web'?{backdropFilter:'blur(10px) saturate(150%)',WebkitBackdropFilter:'blur(10px) saturate(150%)',boxShadow:'inset 0 1px 2px rgba(255,255,255,.30), inset 0 -1px 2px rgba(255,255,255,.12), 0 5px 18px rgba(0,0,0,.25)'}:{})},
- bagFooterInner:{width:'100%',maxWidth:1024,alignSelf:'center',paddingHorizontal:12,paddingVertical:8,gap:4},
+ bagFooterInner:{width:'100%',maxWidth:1024,alignSelf:'center',paddingHorizontal:12,paddingVertical:5,gap:3},
  bagFooterRow:{flexDirection:'row',alignItems:'center',gap:6},
- bagFooterRowCompact:{flexWrap:'wrap',rowGap:8},
- bagFooterTotal:{flex:1,minWidth:85,gap:2},
- bagFooterPrice:{fontSize:23,fontWeight:'900',color:COLORS.red},
- bagCheckout:{flex:1.35,backgroundColor:COLORS.action,borderRadius:28,minHeight:48,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:10,padding:10},
+ bagFooterRowCompact:{flexWrap:'wrap',rowGap:5},
+ bagFooterTotal:{flex:1,minWidth:85,gap:1},
+ bagFooterPrice:{fontSize:21,lineHeight:23,fontWeight:'900',color:COLORS.red},
+ bagCheckout:{flex:1.35,backgroundColor:COLORS.action,borderRadius:28,minHeight:44,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:8,paddingHorizontal:10,paddingVertical:7},
  bagCheckoutCompact:{flexBasis:'100%',flexGrow:0,flexShrink:0,width:'100%'},
  bagCheckoutText:{fontSize:16,fontWeight:'800',color:'white'},
  bagPayMethods:{fontSize:12,color:COLORS.muted,textAlign:'right'},
