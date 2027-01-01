@@ -1,8 +1,21 @@
 import {SIDE,MODEL_ID,referencesForProduct,decodeVector,compare} from './ranking.mjs';
 import {N,FAST_VERSION,decodeRGB565,fromRGBA,quickRank,quickDecision,familyKey} from './fingerprint.mjs';
+import {labelMatch} from './label-match.mjs';
 import {editorKind} from '../catalog-sections.mjs';
 let indexPromise,semanticIndexPromise,worker,workerSerial=0;
 const dynamicCache=new Map();
+let labelReaderPromise;
+function loadLabelReader(){
+ if(window.UltraReadProductLabel)return Promise.resolve(window.UltraReadProductLabel);
+ if(!labelReaderPromise)labelReaderPromise=new Promise((resolve,reject)=>{
+  const script=document.createElement('script');script.src='/visual-search/label-reader-v3.js';script.async=true;
+  const timer=setTimeout(()=>finish(Error('Product label reader timed out')),3000);
+  function finish(error){clearTimeout(timer);script.onload=script.onerror=null;if(error){script.remove();reject(error);}else if(window.UltraReadProductLabel)resolve(window.UltraReadProductLabel);else reject(Error('Product label reader unavailable'));}
+  script.onload=()=>finish();script.onerror=()=>finish(Error('Product label reader unavailable'));document.head.appendChild(script);
+ }).catch(e=>{labelReaderPromise=null;throw e;});
+ return labelReaderPromise;
+}
+
 function check(signal){if(signal?.aborted)throw new DOMException('Search cancelled','AbortError');}
 function decode64(value){return Uint8Array.from(atob(value),x=>x.charCodeAt(0));}
 async function index(){
@@ -113,9 +126,17 @@ export async function searchImage(file,products,{onProgress=()=>{},onRefined=()=
  const data={...quick,comparedProducts:new Set(refs.map(r=>r.id)).size,totalProducts:products.length,partial:failures>0||new Set(refs.map(r=>r.id)).size<products.length,refining:false};
  if(quick.mode==='exact'||quick.mode==='near')return data;
  if(refs.length){
-  data.refining=true;
-  try{void Promise.all([semanticFeatures(ml,signal),semanticIndex()]).then(([f,sem])=>{check(signal);const activeSem=sem.filter(r=>active.get(r.id)?.has(r.url));onRefined(refineDecision(f,activeSem,products,data));}).catch(()=>{if(!signal?.aborted)onRefined({...data,refining:false});});}
-  catch{data.refining=false;}
+  onProgress('Recognizing the product model…');
+  const ranked=quickRank(query,refs,products);
+  let semanticResult=null;const semanticCtl=new AbortController();const stopSemantic=()=>semanticCtl.abort();signal?.addEventListener('abort',stopSemantic,{once:true});
+  const semantic=Promise.all([semanticFeatures(ml,semanticCtl.signal),semanticIndex()]).then(([f,sem])=>{check(signal);const activeSem=sem.filter(r=>active.get(r.id)?.has(r.url));semanticResult=refineDecision(f,activeSem,products,data);return semanticResult;}).catch(()=>null);
+  // Printed product labels can identify another color of the same model.
+  // This optional stage is loaded only after a fast match is inconclusive.
+  const label=await (window.UltraReadProductLabel?window.UltraReadProductLabel(image,signal):loadLabelReader().then(read=>read(image,signal))).catch(()=>null);
+  check(signal);const identified=labelMatch(label,products,ranked);
+  if(identified){stopSemantic();signal?.removeEventListener('abort',stopSemantic);return {...data,...identified};}
+  const refined=semanticResult||await semantic;signal?.removeEventListener('abort',stopSemantic);check(signal);
+  if(refined&&refined.mode!=='uncertain')return refined;
  }
  return data;
 }
