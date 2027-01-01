@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="900" height="326" viewBox="0 0 900 326">
+ <defs>
+  <linearGradient id="glass" x1="0%" y1="0%" x2="80%" y2="100%"><stop stop-color="#a5d2ff" stop-opacity=".30"/><stop offset=".55" stop-color="#526782" stop-opacity=".25"/><stop offset="1" stop-color="#29394f" stop-opacity=".55"/></linearGradient>
+  <linearGradient id="stroke" x1="0%" y1="0%" x2="100%" y2="100%"><stop stop-color="#ecf8ff"/><stop offset=".52" stop-color="#c5e0fa"/><stop offset="1" stop-color="#849fc7"/></linearGradient>
+  <linearGradient id="rose" x1="0%" y1="0%" x2="100%" y2="100%"><stop stop-color="#fff2f7"/><stop offset="1" stop-color="#ff83a9"/></linearGradient>
+  <filter id="glow" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="3.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  <g id="tile"><rect x="-4" y="-4" width="115" height="114" rx="23" fill="#a4c9ff" fill-opacity=".045" stroke="#b6d5fa" stroke-opacity=".24" stroke-width="1.6"/><path d="M17 2h27M2 17V37M89 104H68M104 89V69" fill="none" stroke="#e6f3ff" stroke-opacity=".34" stroke-width="1.8" stroke-linecap="round"/></g>
+  <g id="sneaker"><path d="M10 64c5-7 19-8 28-13L61 24c3-4 8-3 9 2l4 15c4 9 10 6 12 0 1-3 5-3 7 1l7 27v9c-20 6-67 7-88 0l-4-7z"/><path d="M10 69c20 7 67 7 90-2M45 49l14 6m-7-14 14 6m-7-14 13 6" fill="none" stroke-width="2.5"/></g>
+  <g id="shirt"><path d="M38 19l-14 4-18 23 17 13 10-12v43h47V47l10 12 17-13-18-23-14-4c-4 11-33 11-37 0z"/><path d="M38 19c1 18 36 18 37 0M39 85h36" fill="none" stroke-width="2.5"/></g>
+  <g id="pants"><path d="M30 12h53l5 27-1 57H63l-7-54-8 54H24l-1-57z"/><path d="M30 25h53M42 12v13m27-13v13M57 25v17M26 36l14-9m44 9L70 27" fill="none" stroke-width="2.5"/></g>
+  <g id="bag"><path d="M20 42h74l9 49H11z"/><path d="M38 46V34a19 19 0 0 1 38 0v12M29 49h57m-28 0v19" fill="none" stroke-width="3"/><rect x="51" y="59" width="14" height="10" rx="2" fill="#ff96ba" fill-opacity=".55" stroke="url(#rose)" stroke-width="2"/></g>
+  <g id="cap"><path d="M13 58c0-25 17-40 42-40s42 16 42 40zM12 59h88c6 1 8 9 2 13-13 9-51 9-65 3L12 66z"/><path d="M55 18v39M27 57c2-19 11-30 28-39M34 66c19 4 37 4 56 1" fill="none" stroke-width="2.5"/><circle cx="55" cy="18" r="3" fill="url(#rose)" stroke="none"/></g>
+  <g id="slide"><path d="M11 67c6-7 15-9 30-10 17-2 36-1 49 2 9 2 14 7 14 13v7c-23 5-75 6-92 0l-3-6z"/><path d="M30 59c1-25 10-38 25-38 15 0 24 13 26 38M37 57c4-16 10-25 18-25s15 9 19 25M11 72h91" fill="none" stroke-width="3"/></g>
+  <g id="heel"><path d="M15 69c14-1 23-5 30-17L68 20c5-7 14-8 19-1l10 17-4 8c-11 7-18 14-21 29l-5 19h-7l-1-30c-4 9-8 15-19 17H13c-8 0-10-8 2-10z"/><path d="M11 75h25c15-3 25-17 33-32M78 19l11 20" fill="none" stroke-width="2.5"/></g>
+  <g id="boot"><path d="M28 13h46v45l21 8c9 4 11 12 8 21H11V73c0-7 7-12 17-15z"/><path d="M28 23h46M37 32h23m-23 10h23m-23 10h23M11 80h92m-75-22c12 6 25 7 46 0" fill="none" stroke-width="2.5"/></g>
+  <g id="socks"><path d="M31 15h27v45c0 10-5 15-14 20L24 91c-10 5-19-6-13-15l20-13zM64 15h27v44c0 10-5 15-14 20L57 90c-7 4-13-1-14-6l12-7c9-5 14-11 14-20z"/><path d="M31 23h27m6 0h27M31 30h27m6 0h27" fill="none" stroke-width="2.5"/></g>
+  <g id="belt"><path d="M10 41h74c10 0 18 8 18 18S94 77 84 77H20c-9 0-15-5-15-13 0-7 6-13 15-13h40" fill="none" stroke-width="8"/><rect x="57" y="42" width="26" height="22" rx="5" stroke="url(#rose)" stroke-width="3.3" fill="#253951"/><path d="M69 43v19M78 53h-9" fill="none" stroke="url(#rose)" stroke-width="2.3"/><circle cx="28" cy="51" r="2" fill="#d5e9fc" stroke="none"/><circle cx="39" cy="51" r="2" fill="#d5e9fc" stroke="none"/><circle cx="50" cy="51" r="2" fill="#d5e9fc" stroke="none"/></g>
+ </defs>
+ <g transform="translate(30 22)">
+  <g transform="translate(0 0)"><use xlink:href="#tile"/><g transform="translate(1 1)"><use xlink:href="#sneaker"/></g></g>
+  <g transform="translate(131 0)"><use xlink:href="#tile"/><g transform="translate(-2 -1)"><use xlink:href="#shirt"/></g></g>
+  <g transform="translate(262 0)"><use xlink:href="#tile"/><use xlink:href="#pants"/></g>
+  <g transform="translate(393 0)"><use xlink:href="#tile"/><use xlink:href="#bag"/></g>
+  <g transform="translate(524 0)"><use xlink:href="#tile"/><use xlink:href="#cap"/></g>
+  <g transform="translate(0 153)"><use xlink:href="#tile"/><use xlink:href="#slide"/></g>
+  <g transform="translate(131 153)"><use xlink:href="#tile"/><use xlink:href="#heel"/></g>
+  <g transform="translate(262 153)"><use xlink:href="#tile"/><use xlink:href="#boot"/></g>
+  <g transform="translate(393 153)"><use xlink:href="#tile"/><use xlink:href="#socks"/></g>
+  <g transform="translate(524 153)"><use xlink:href="#tile"/><use xlink:href="#belt"/></g>
+ </g>
+ <!-- camera motif remains, visually aligned with the compact category grid -->
+ <g transform="translate(707 69)" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <rect x="-12" y="-10" width="171" height="209" rx="32" fill="#a8c9f6" fill-opacity=".07" stroke="#b9d6fc" stroke-opacity=".20" stroke-width="2"/>
+  <path d="M4 43V21L24 2h22M110 2h21l19 19v22M4 145v22l20 20h22m64 0h21l19-20v-22" stroke="url(#rose)" stroke-width="4.8" filter="url(#glow)"/>
+  <path d="M44 63h13l9-13h27l9 13h12c7 0 12 5 12 12v43c0 7-5 12-12 12H44c-7 0-12-5-12-12V75c0-7 5-12 12-12z" fill="url(#glass)" stroke="url(#stroke)" stroke-width="4"/>
+  <circle cx="79" cy="96" r="20" stroke="url(#stroke)" stroke-width="4"/><circle cx="79" cy="96" r="10" stroke="#729ec8" stroke-width="2"/>
+  <path d="M106 75h7" stroke="#ffadc8" stroke-width="4"/>
+ </g>
+ <style>
+ #sneaker,#shirt,#pants,#bag,#cap,#slide,#heel,#boot,#socks,#belt{fill:url(#glass);stroke:url(#stroke);stroke-width:3.6;stroke-linecap:round;stroke-linejoin:round;filter:url(#glow)}
+ </style>
+</svg>
