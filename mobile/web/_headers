@@ -15,3 +15,6 @@
 
 /visual-search/model-v2/*
   Cache-Control: public, max-age=31536000, immutable
+
+/visual-search/ocr-v3/*
+  Cache-Control: public, max-age=31536000, immutable
