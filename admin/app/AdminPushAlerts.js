@@ -89,25 +89,13 @@ export default function AdminPushAlerts({supabase,recipientId}) {
     }catch{setMessage('Could not disable alerts. Try again.');}
     finally{setBusy(false);}
   }
-  async function test(){
-    setBusy(true);setMessage('');
-    try {
-      const sub=await reg?.pushManager.getSubscription();
-      if(!sub)throw Error('No subscription');
-      const {error}=await supabase.rpc('admin_push_test',{p_endpoint:sub.endpoint});
-      if(error)throw error;
-      setMessage('Test queued. Check your notifications.');
-    }catch{setMessage('Could not send a test. Wait 30 seconds and retry.');}
-    finally{setBusy(false);}
-  }
-  return <div className="us-notification-item">
+  return <div className="us-device-alert-settings">
     <strong>Device alerts</strong>
     <p>Receive new paid order and message alerts even when the admin app is closed.</p>
     {installNeeded?<p>On iPhone, open this admin site in Safari, tap Share → Add to Home Screen, then open the installed app.</p>:
      !supported?<p>Push notifications are not supported by this browser.</p>:
      <>
        <button type="button" disabled={busy||(!key&&!on)} onClick={on?disable:enable}>{on?'Disable device alerts':'Enable device alerts'}</button>
-       {on&&<button type="button" disabled={busy} onClick={test}>Send test</button>}
        {busy&&<small>Checking device…</small>}
      </>}
     {message&&<p role="status">{message}</p>}
