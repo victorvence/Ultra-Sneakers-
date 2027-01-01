@@ -120,7 +120,8 @@ export default function AdminMenu({children}) {
       setMessageDetails({});
       return;
     }
-    let active = true, sequence=0;
+    let active = true, sequence=0, visible=[];
+    setNotifications([]);setUnreadCount(0);setMessageDetails({});
     async function refreshNotifications() {
       const current=++sequence;
       const { data, count, error: loadError } = await supabase
@@ -132,7 +133,7 @@ export default function AdminMenu({children}) {
       if (!active || current!==sequence) return;
       if (loadError) setNotificationsError('Unable to load notifications');
       else {
-        setNotifications(data || []);setUnreadCount(count??data?.length??0);
+        visible=data||[];setNotifications(visible);setUnreadCount(count??visible.length);
         setNotificationsError('');
         const ids = [...new Set((data || []).map(n => n.event_key?.match(/^message:([0-9a-f-]{36})$/i)?.[1]).filter(Boolean))];
         if (!ids.length){setMessageDetails({});return;}
@@ -162,8 +163,11 @@ export default function AdminMenu({children}) {
       const ids=event.detail?.recipientId===recipientId?event.detail.ids:[];
       if(!Array.isArray(ids)||!ids.length)return;
       const readIds=new Set(ids);
-      setNotifications(items=>items.filter(item=>!readIds.has(item.id)));
-      setUnreadCount(count=>Math.max(0,count-readIds.size));
+      const previous=visible.length;
+      visible=visible.filter(item=>!readIds.has(item.id));
+      const removed=previous-visible.length;
+      setNotifications(visible);
+      if(removed)setUnreadCount(count=>Math.max(0,count-removed));
       refreshNotifications();
     };
     window.addEventListener('focus', onFocus);
