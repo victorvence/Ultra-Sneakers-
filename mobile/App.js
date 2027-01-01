@@ -10,6 +10,7 @@ import * as Crypto from 'expo-crypto';
 import {ProductReviews,DeliveredReviews,ProductVideo} from './catalog-reviews';
 import CustomerNotificationBell from './customer-notification-bell';
 import SizeGuide from './size-guide';
+import VisualSearch from './visual-search-ui';
 import PhotoSwipeSurface from './photo-swipe-surface';
 import WebPullRefresh from './web-pull-refresh';
 import {cartFooterLayout} from './cart-footer-layout.mjs';
@@ -1010,6 +1011,7 @@ const ProductCard=memo(function ProductCard({p,w,isFavorite,onFavorite,onOpen,pr
 
 function Store(){
  const safeInsets=useSafeAreaInsets();
+ const [visualSearchOpen,setVisualSearchOpen]=useState(false);
  const [supportOpen,setSupportOpen]=useState(false),[supportContext,setSupportContext]=useState(null),[specialFocus,setSpecialFocus]=useState('');
  const [specialMode,setSpecialMode]=useState('new'),[specialBack,setSpecialBack]=useState('home');
  const [heroBanner,setHeroBanner]=useState(null);
@@ -1340,7 +1342,7 @@ function Store(){
  const cartDock=cartFooterLayout({tab,hasDetail:!!detail,hydrated,cartLines:cart.length,width,platform:Platform.OS,bottomInset:safeInsets.bottom});
  const catalogPull=['home','shop','favorites','bag'].includes(tab);
  const safePullScreen=catalogPull||(tab==='account'&&!!session&&accountPullAllowed)||(tab==='special'&&!!session&&specialPullAllowed);
- const webPullEnabled=!!db&&safePullScreen&&!supportOpen&&!quantityLine&&!authBusy&&!navigationLock.current&&(tab==='account'?!orderLoading:!busy);
+ const webPullEnabled=!!db&&safePullScreen&&!supportOpen&&!visualSearchOpen&&!quantityLine&&!authBusy&&!navigationLock.current&&(tab==='account'?!orderLoading:!busy);
  async function refreshCurrentView(){
   if(!webPullEnabled||pullRunRef.current||navigationLock.current)return;
   pullRunRef.current=true;
@@ -1378,7 +1380,7 @@ function Store(){
  <ProductReviews key={detail.id} db={db} productId={detail.id}/>
  </>:<>
  {(tab==='home'||tab==='shop')&&<>
- <View style={s.search}><Icon name="search-outline" size={22} color={COLORS.muted}/><TextInput accessibilityLabel="Search products" style={s.searchInput} placeholder="Search products, brands..." placeholderTextColor={COLORS.muted} value={search} onChangeText={setSearch} autoCorrect={false}/>{!!search&&<Pressable onPress={()=>setSearch('')} accessibilityRole="button" accessibilityLabel="Clear search"><Icon name="close-circle" color={COLORS.muted}/></Pressable>}</View>
+ <View style={s.search}><Icon name="search-outline" size={22} color={COLORS.muted}/><TextInput accessibilityLabel="Search products" style={s.searchInput} placeholder="Search products, brands..." placeholderTextColor={COLORS.muted} value={search} onChangeText={setSearch} autoCorrect={false}/>{!!search&&<Pressable onPress={()=>setSearch('')} accessibilityRole="button" accessibilityLabel="Clear search"><Icon name="close-circle" color={COLORS.muted}/></Pressable>}{Platform.OS==='web'&&<Pressable accessibilityRole="button" accessibilityLabel="Search by photo" disabled={!catalogReady||busy} onPress={()=>setVisualSearchOpen(true)} style={{padding:9,borderRadius:12,borderWidth:1,borderColor:COLORS.line,backgroundColor:COLORS.solid,opacity:(!catalogReady||busy)?0.5:1}}><Icon name="camera" size={23} color={COLORS.red}/></Pressable>}</View>
  {!!storeLinkNotice&&<Text accessibilityLiveRegion="polite" style={s.notice}>{storeLinkNotice}</Text>}
  {tab==='home'&&!search.trim()&&!brand&&category==='all'&&<StoreAdvertisements onNavigate={heroNavigate} refreshRef={advertisementRefreshRef}/>}
  {tab==='home'&&!search.trim()&&!brand&&category==='all'&&<View style={[s.hero,heroConfig&&{backgroundColor:heroConfig.color+'26'}]}><View style={s.heroCopy}><Pressable disabled={!heroBanner?.button_url} accessibilityRole={heroBanner?.button_url?'link':undefined} onPress={()=>heroNavigate(heroBanner?.button_url)}><Text style={s.heroKicker}>{heroConfig?.subtitle||'ULTRA COLLECTION'}</Text><Text style={s.heroTitle}>{heroBanner?.title||'Step into\nyour style.'}</Text></Pressable><Pressable accessibilityRole="button" onPress={()=>heroNavigate(heroBanner?.button_url)} style={s.heroAction}><Text style={s.heroActionText}>{heroBanner?.button_text||'Shop sneakers'}</Text><Icon name="arrow-forward-outline" color="white" size={17}/></Pressable></View>{(heroBanner?.media_url||heroProduct)&&<Pressable accessibilityRole="button" accessibilityLabel='Explore collection' onPress={()=>heroBanner?heroNavigate(heroBanner.button_url):openProduct(heroProduct)} style={s.heroImageWrap}><ProductImage uri={heroBanner?.media_url||firstImage(heroProduct)} style={s.heroPhoto}/></Pressable>}</View>}
@@ -1410,6 +1412,7 @@ function Store(){
  {(register||checkoutConfig?.customer_registration_enabled===true)?<Pressable disabled={authBusy} onPress={()=>{switchAuth('password');setRegister(!register);}}><Text style={s.accountSwitch}>{register?'Already a member? Sign in':'New here? Create an account'}</Text></Pressable>:<Text style={s.small}>{configBusy?'Loading registration settings…':'New account registration is currently unavailable.'}</Text>}</View>}{!!authMsg&&<Text style={s.notice}>{authMsg}</Text>}</>}
  </>}
  </ScrollView>{Platform.OS==='web'&&<WebPullRefresh scrollRef={scroll} scrollKey={tab==='special'?'special-request-scroll':'store-scroll'} scopeKey={tab+':'+(selectedProduct||'')} enabled={webPullEnabled} onRefresh={refreshCurrentView}/>}</KeyboardAvoidingView>
+ {visualSearchOpen&&<VisualSearch products={products} renderIcon={(name,size)=><Icon name={name} size={size} color={COLORS.text}/>} onClose={()=>setVisualSearchOpen(false)} onProduct={p=>{setVisualSearchOpen(false);clearCatalogFilters();navigate('shop');openProduct(p);}} onRequest={()=>{setVisualSearchOpen(false);setSpecialFocus('');setSpecialMode('new');setSpecialBack(tab==='shop'?'shop':'home');navigate('special');}}/>}
  {cartDock.docked&&<View style={s.bagFooter}><View style={s.bagFooterInner}>
  {bagSummaryOpen&&<View style={s.bagBreakdown}><MoneyRow label="Selected products" value={subtotal} currency={bagCurrency}/><Text style={s.small}>{selectedCount>0&&selectedRows.every(shipsFree)?'Shipping included on every selected item.':'Shipping calculated during checkout.'} Taxes and any eligible discount will be confirmed at checkout.</Text>{!!checkoutConfig&&!checkoutConfig.checkout_enabled&&<Text style={s.warning}>Order submission is not open yet. You can still review your selection.</Text>}</View>}
  <View style={[s.bagFooterRow,cartDock.compact&&s.bagFooterRowCompact]}>{bagCheck(allSelected,toggleAllBag,'Select all items',selectedCount>0&&!allSelected)}<Pressable accessibilityRole="button" accessibilityLabel="Toggle price breakdown" accessibilityState={{expanded:bagSummaryOpen}} onPress={()=>setBagSummaryOpen(v=>!v)} style={s.bagFooterTotal}><Text style={s.small}>Subtotal · {selectedCount} selected</Text><View style={{flexDirection:'row',alignItems:'center',gap:4}}><Text style={s.bagFooterPrice}>{catalogReady?bagMoney(subtotal):'—'}</Text><Icon name={bagSummaryOpen?'chevron-down':'chevron-up'} color={COLORS.muted} size={16}/></View></Pressable>

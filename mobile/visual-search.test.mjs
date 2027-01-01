@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {MODEL_ID,referencesForProduct,decodeVector,normalize,compare,rankProducts} from './visual-search/ranking.mjs';
+const d=JSON.parse(fs.readFileSync(new URL('./web/visual-search/index.json',import.meta.url),'utf8'));
+assert.equal(d.model,MODEL_ID);
+const refs=d.refs.map(r=>({id:r.id,url:r.url,embedding:decodeVector(r.e,x=>Buffer.from(x,'base64')),color:decodeVector(r.c,x=>Buffer.from(x,'base64')),hash:r.h}));
+assert.ok(refs.length>=40);
+assert.ok(refs.every(r=>r.embedding.length===1280&&r.color.length===64&&r.hash.length===64));
+const products=[...new Set(refs.map(r=>r.id))].map(id=>({id}));
+assert.ok(products.length>0);
+const correct=refs.filter(q=>rankProducts(q,refs,products).slice(0,3).some(r=>r.id===q.id)).length;
+assert.ok(correct>=refs.length*.98);
+assert.ok(compare(refs[0],refs[0]).score>.99);
+assert.ok(rankProducts(refs[0],refs,products.filter(p=>p.id!==refs[0].id)).every(r=>r.id!==refs[0].id));
+assert.equal(referencesForProduct({image_urls:['https://a/1','https://a/2','https://a/1']}).length,2);
+assert.ok(rankProducts(refs[0],refs,[]).length===0);
+console.log('Visual reference ranking, removed-product exclusion, and new-reference selection passed:',correct,'/',refs.length);
