@@ -1,2 +1,2 @@
 import {CatalogEditor} from '../CatalogEditor';
-export default function Clothing(){return <CatalogEditor clothing/>;}
+export default function Clothing(){return <CatalogEditor section="clothing"/>;}
