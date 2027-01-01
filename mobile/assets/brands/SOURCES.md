@@ -11,3 +11,5 @@ PNG variants are locally bundled raster renders of the original public SVGs, res
 - ASICS: [Asics Logo.svg, Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Asics_Logo.svg).
 - Alo Yoga: [Alo Yoga logo.svg, Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Alo_Yoga_logo.svg).
 - lululemon: [Lululemon Athletica logo.svg, Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Lululemon_Athletica_logo.svg).
+
+- Nike / Louis Vuitton: side-by-side combination of the two existing locally bundled Nike and LV marks, preserving their proportions and adding a small rose-colored separator for the existing combined catalog category. This is a store navigation graphic, not an official collaboration logo.

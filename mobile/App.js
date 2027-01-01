@@ -41,6 +41,10 @@ const productModel=p=>cleanLabel(p.model)||cleanLabel(p.name);
 const categoryEmoji={all:'🛍️',sneakers:'👟',clothing:'👕',men:'👨🏻',women:'👩🏻',pants:'👖',bags:'👜',caps:'🧢',slides:'🩴',heels:'👠',boots:'🥾',socks:'🧦'};
 const BRAND_LOGOS={
  'nike':require('./assets/brands/nike.png'),
+ 'nike / louis vuitton':require('./assets/brands/nikelouisvuitton.png'),
+ 'nike/louis vuitton':require('./assets/brands/nikelouisvuitton.png'),
+ 'nike x louis vuitton':require('./assets/brands/nikelouisvuitton.png'),
+ 'nike × louis vuitton':require('./assets/brands/nikelouisvuitton.png'),
  'adidas':require('./assets/brands/adidas.png'),
  'louis vuitton':require('./assets/brands/louisvuitton.png'),
  'jordan':require('./assets/brands/jordan.png'),
@@ -153,7 +157,7 @@ function BrandTile({label,brandKey='',active,onPress,compact=false}){
  const logo=Object.prototype.hasOwnProperty.call(BRAND_LOGOS,brandKey)?BRAND_LOGOS[brandKey]:null;
  return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{selected:active}} onPress={onPress} style={[s.brandTile,compact&&s.brandTileCompact,active&&s.brandTileActive]}>
   <View style={s.brandLogoFrame}>
-   {logo?<Image accessible={false} source={logo} style={s.brandLogo} resizeMode="contain"/>:<Icon name={brandKey?'pricetag-outline':'grid-outline'} size={26} color={active?COLORS.red:COLORS.text}/>}
+   {logo?<Image accessible={false} source={logo} style={s.brandLogo} resizeMode="contain"/>:<Icon name={brandKey?'pricetag-outline':'grid-outline'} size={26} color={active?'#9e1639':'#293951'}/>}
   </View>
   <Text style={[s.brandTileLabel,active&&s.red]} numberOfLines={2}>{label}</Text>
  </Pressable>;
