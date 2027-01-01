@@ -5,6 +5,7 @@
 import { useState, useEffect } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import Link from 'next/link';
+import AdminPushAlerts, { revokeAdminPushOnLogout } from './AdminPushAlerts';
 import { createClient } from '@supabase/supabase-js';
 
 const supabase = createClient(
@@ -214,6 +215,7 @@ export default function AdminMenu({children}) {
   async function logout() {
     setError('');
 
+    await revokeAdminPushOnLogout(supabase);
     const { error } = await supabase.auth.signOut();
 
     if (error) {
@@ -273,6 +275,7 @@ export default function AdminMenu({children}) {
           {notificationsOpen && (
             <div className="us-notification-panel" role="region" aria-label="Notifications">
               <strong>Notifications</strong>
+              {access?.owner && <AdminPushAlerts supabase={supabase} recipientId={recipientId}/>}
               {notificationsError && <p role="alert">{notificationsError}</p>}
               {notifications.filter(item => !item.read_at).length === 0 && !notificationsError && <p>No unread notifications.</p>}
               {notifications.filter(item => !item.read_at).map((item) => {
