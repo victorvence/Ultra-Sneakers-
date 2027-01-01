@@ -10,7 +10,7 @@ const safePath = /^(\/|\/messages\?customer=[0-9a-f-]{36}|\/orders\?order=[0-9a-
 Deno.serve(async req => {
   if(req.method !== "POST") return json({error:"Method not allowed"},405);
   const token = req.headers.get("x-ultra-push-token") || "";
-  if(!/^[a-f0-9]{64}$/.test(token)) return json({error:"Unauthorized"},401);
+  if(!/^(?:[0-9]{10}\.[a-f0-9]{64}|[a-f0-9]{64})$/.test(token)) return json({error:"Unauthorized"},401);
   const params = {p_token: token};
   const config = await sb.rpc("admin_push_worker_config",params);
   if(config.error) return json({error:"Unauthorized or unavailable"},401);
