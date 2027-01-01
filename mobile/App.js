@@ -796,7 +796,7 @@ function VoiceMessage({uri}){
  <View style={{flex:1,gap:5}}><Text style={cs.mediaLabel}>{failed?'Voice message unavailable':'Voice message'}</Text><View style={cs.progressTrack}><View style={[cs.progressFill,{width:Math.round(progress*100)+'%'}]}/></View></View>
  </View>;
 }
-function CustomerSupport({session,close,signIn,context,onContextSent,onOpenRequest,onOpenProduct}){
+function CustomerSupport({session,close,signIn,context,onContextSent,onOpenRequest,onOpenProduct,onOpenOrder}){
  const uid=session?.user?.id, {width}=useWindowDimensions();
  const [rows,M]=useState([]),[body,B]=useState(''),[error,E]=useState(''),[busy,Q]=useState(false),[ready,D]=useState(false),[blocked,K]=useState(false),[urls,V]=useState({}),[share,H]=useState(false),[info,F]=useState({});
  const [menu,J]=useState(false),[pending,A]=useState(null),[preview,PV]=useState(''),[viewer,showViewer]=useState(null);
@@ -886,7 +886,13 @@ function CustomerSupport({session,close,signIn,context,onContextSent,onOpenReque
      {ready&&!rows.length&&<View style={cs.messageLine}><ChatAvatar small/><View style={[cs.bubble,cs.incoming]}><Text style={cs.messageText}>Welcome to Ultra Sneakers! How can we help you?</Text></View></View>}
      {entries.map(({m,own,newDay,showAvatar})=><React.Fragment key={m.id}>
       {newDay&&<Text style={cs.date}>{chatDate(m.created_at)}</Text>}
-      <View style={[cs.messageLine,own&&cs.ownLine]}>{!own&&(showAvatar?<ChatAvatar small/>:<View style={{width:28}}/>)}
+      {m.order_ref_id?<View style={{alignSelf:'center',width:'92%',maxWidth:420,padding:14,backgroundColor:COLORS.solid,borderWidth:1,borderColor:'#f195b470',borderRadius:17,gap:7}}>
+       <Text style={{fontSize:11,letterSpacing:1.3,color:COLORS.red,fontWeight:'800'}}>SYSTEM · ORDER RECEIVED</Text>
+       <Text style={{fontSize:18,color:COLORS.text,fontWeight:'800'}}>Order {m.system_order_number}</Text>
+       <Text style={cs.messageText} selectable>{m.body}</Text>
+       <Pressable accessibilityRole="button" accessibilityLabel={'View order '+m.system_order_number} onPress={()=>onOpenOrder(m.order_ref_id,m.system_order_number)} style={{borderWidth:1,borderColor:'#f195b470',borderRadius:10,padding:10,alignItems:'center'}}><Text style={{color:COLORS.red,fontWeight:'800'}}>View order ›</Text></Pressable>
+       <Text style={[cs.timeText,{textAlign:'right'}]}>{chatTime(m.created_at)}</Text>
+      </View>:<View style={[cs.messageLine,own&&cs.ownLine]}>{!own&&(showAvatar?<ChatAvatar small/>:<View style={{width:28}}/>)}
        <View style={[cs.messageGroup,own&&{alignItems:'flex-end'}]}>
         <View style={[cs.bubble,own?cs.outgoing:cs.incoming,!!m.attachment_path&&cs.mediaBubble]}>
          {renderMedia(m)}
@@ -896,7 +902,7 @@ function CustomerSupport({session,close,signIn,context,onContextSent,onOpenReque
         </View>
         <View style={cs.timestamp}><Text style={cs.timeText}>{chatTime(m.created_at)}</Text>{own&&<Icon name="checkmark" size={13} color={COLORS.red}/>}</View>
        </View>
-      </View>
+      </View>}
      </React.Fragment>)}
     </ScrollView>
    </View>
@@ -967,8 +973,9 @@ const cs=StyleSheet.create({
  share:{backgroundColor:COLORS.solid,padding:12,maxHeight:320,gap:8},shareHeader:{flexDirection:'row',justifyContent:'space-between',alignItems:'center'},
  viewer:{flex:1,backgroundColor:'#101015'},viewerHeader:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',padding:10},viewerTitle:{fontSize:15,fontWeight:'700',color:'white'},viewerContent:{flex:1,minHeight:0,alignItems:'center',justifyContent:'center'}
 });
-function AccountCenter({session,orders,orderLoading,orderError,signOut,authBusy,openSupport,openRequests,checkoutConfig,initialOrders=false,initialWallet=false,onPullScope,summaryRefreshRef}){
- const [page,P]=useState(initialWallet?'payment':initialOrders?'orders':''),[filter,F]=useState('All orders'),[query,Q]=useState(''),[busy,B]=useState(false),[notice,N]=useState(''),[mail,E]=useState(''),[password,W]=useState('');
+function AccountCenter({session,orders,orderLoading,orderError,signOut,authBusy,openSupport,openRequests,checkoutConfig,initialOrders=false,initialWallet=false,orderFocus=null,onPullScope,summaryRefreshRef}){
+ const [page,P]=useState(orderFocus?'orders':initialWallet?'payment':initialOrders?'orders':''),[filter,F]=useState('All orders'),[query,Q]=useState(orderFocus?.number||''),[busy,B]=useState(false),[notice,N]=useState(''),[mail,E]=useState(''),[password,W]=useState('');
+ useEffect(()=>{if(orderFocus){P('orders');F('All orders');Q(orderFocus.number||'');}},[orderFocus]);
  useEffect(()=>{onPullScope?.(!busy&&(!page||page==='orders'));return()=>onPullScope?.(false);},[page,busy,onPullScope]);
  const [profile,S]=useState(()=>session.user.user_metadata?.store_profile||{});
  const [draftProfile,DP]=useState(profile),[addressList,AL]=useState(()=>savedAddresses(session.user.user_metadata)),[draftAddress,DA]=useState(()=>addressOnly({})),[editingAddress,EA]=useState(false);
@@ -986,7 +993,7 @@ function AccountCenter({session,orders,orderLoading,orderError,signOut,authBusy,
  const menu=[['person-outline','Personal information','profile'],['location-outline','Shipping address','address'],['card-outline','Payment methods','payment'],['shield-checkmark-outline','Account security','security'],['headset-outline','Customer support','support'],['document-text-outline','Terms & Conditions','terms'],['lock-closed-outline','Privacy','privacy']];
  async function save(){B(true);N('');try{const user=await db.auth.getUser();if(user.error)throw user.error;const merged={...user.data.user.user_metadata?.store_profile,...Object.fromEntries(fields.slice(0,3).map(k=>[k,String(draftProfile[k]||'').trim()]))};const {error}=await db.auth.updateUser({data:{store_profile:merged}});if(error)throw error;S(merged);DP(merged);N('Information saved.');}catch(e){N(e.message);}finally{B(false);}}
  async function security(kind){B(true);N('');try{if(kind==='password'&&password.length<8)throw Error('Use at least 8 characters.');if(kind==='email'&&!mail.trim())throw Error('Enter your new email.');const {error}=await db.auth.updateUser(kind==='email'?{email:mail.trim()}:{password});if(error)throw error;N(kind==='email'?'Check your email to confirm the change.':'Password updated.');W('');}catch(e){N(e.message);}finally{B(false);}}
- function go(p){N('');EA(false);if(p==='profile')DP(profile);if(p==='support')openSupport();else P(p);}
+ function go(p){N('');EA(false);if(p!=='orders')Q('');if(p==='profile')DP(profile);if(p==='support')openSupport();else P(p);}
  const tabs=['All orders','Processing','Shipped','Delivered','Returns'];
  const visible=orders.filter(o=>{const status=String(o.status).toLowerCase();return (filter==='All orders'||(filter==='Processing'?['pending','processing','confirmed','paid','preparing'].includes(status):filter==='Returns'?/return|refund/.test(status):status===filter.toLowerCase()))&&String(o.order_number).toLowerCase().includes(query.toLowerCase());});
  return <View style={{gap:12}}>{page?<><Pressable onPress={()=>go('')}><Text style={s.red}>‹ Back to account</Text></Pressable><Text style={s.h1}>{page==='orders'?'Your orders':menu.find(x=>x[2]===page)?.[1]}</Text></>:<><View style={s.summary}><View style={{flexDirection:'row',alignItems:'center',gap:12}}>{avatarView(72)}<View style={{flex:1}}><Text style={s.h2}>{profile['Full name']||profile.Username||'My Profile'}</Text><Text style={s.small}>{session.user.email}</Text><Pressable onPress={()=>go('profile')}><Text style={s.red}>Edit profile ›</Text></Pressable></View><Pressable onPress={()=>go('security')}><Icon name="settings-outline" size={26}/></Pressable></View></View><SpecialRequestsSummary db={db} session={session} onOpen={openRequests} refreshRef={summaryRefreshRef}/><View style={s.summary}><View style={s.sectionRow}><Text style={s.h2}>My orders</Text><Pressable onPress={()=>{F('All orders');go('orders');}}><Text style={s.red}>View all ›</Text></Pressable></View><View style={{flexDirection:'row',justifyContent:'space-between'}}>{tabs.slice(1).map((t,i)=><Pressable key={t} onPress={()=>{F(t);go('orders');}} style={{alignItems:'center',gap:6,flex:1}}><Icon name={['cube-outline','car-outline','checkmark-circle-outline','return-up-back-outline'][i]} size={25}/><Text style={s.small}>{t}</Text></Pressable>)}</View></View><View style={s.summary}>{menu.map(([icon,label,p])=><Pressable key={p} onPress={()=>go(p)} style={{flexDirection:'row',alignItems:'center',gap:12,paddingVertical:14,borderBottomWidth:1,borderColor:COLORS.line}}><Icon name={icon} size={23}/><Text style={{flex:1,color:COLORS.text,fontSize:16}}>{label}</Text><Icon name="chevron-forward" size={18}/></Pressable>)}</View><Action secondary label={authBusy?'Signing out…':'Sign out'} disabled={authBusy} onPress={signOut}/></>}
@@ -1014,6 +1021,7 @@ function Store(){
  const [visualSearchOpen,setVisualSearchOpen]=useState(false);
  const [supportOpen,setSupportOpen]=useState(false),[supportContext,setSupportContext]=useState(null),[specialFocus,setSpecialFocus]=useState('');
  const [specialMode,setSpecialMode]=useState('new'),[specialBack,setSpecialBack]=useState('home');
+ const [orderFocus,setOrderFocus]=useState(null);
  const [heroBanner,setHeroBanner]=useState(null);
  const heroRefreshRef=useRef(null),advertisementRefreshRef=useRef(null),ordersRefreshRef=useRef(null),summaryRefreshRef=useRef(null),specialRefreshRef=useRef(null),pullRunRef=useRef(false);
  const [accountPullAllowed,setAccountPullAllowed]=useState(false),[specialPullAllowed,setSpecialPullAllowed]=useState(false);
@@ -1198,14 +1206,22 @@ function Store(){
    if(!keep)return Promise.resolve();if(running)return running;clearTimeout(timer);setOrderLoading(true);
    running=(async()=>{
    try{
-    const {data,error}=await db.from('orders').select('id,order_number,created_at,status,payment_status,payment_method,payment_reference,total_cents,shipping_carrier,tracking_number,estimated_delivery_at,delivered_at').eq('customer_id',session.user.id).eq('is_test',false).order('created_at',{ascending:false}).limit(50);
-    if(keep){if(error)setOrderError(error.message);else{setOrderError('');setOrders(data||[]);}}
+    const fields='id,order_number,created_at,status,payment_status,payment_method,payment_reference,total_cents,shipping_carrier,tracking_number,estimated_delivery_at,delivered_at';
+    const ownOrders=()=>db.from('orders').select(fields).eq('customer_id',session.user.id).eq('is_test',false);
+    const {data,error}=await ownOrders().order('created_at',{ascending:false}).limit(50);
+    let results=data||[];
+    if(!error&&orderFocus?.id&&!results.some(o=>o.id===orderFocus.id)){
+      const {data:target,error:targetError}=await ownOrders().eq('id',orderFocus.id).maybeSingle();
+      if(targetError)throw targetError;
+      if(target)results=[target,...results];
+    }
+    if(keep){if(error)setOrderError(error.message);else{setOrderError('');setOrders(results);}}
    }catch(e){if(keep)setOrderError(e.message);}
    })().finally(()=>{running=null;if(keep){setOrderLoading(false);if(stripeReturn&&attempts++<10)timer=setTimeout(refreshOrders,3000);}});return running;
   };
   ordersRefreshRef.current=refreshOrders;refreshOrders();
   return()=>{keep=false;clearTimeout(timer);if(ordersRefreshRef.current===refreshOrders)ordersRefreshRef.current=null;};
- },[session?.user?.id,tab,stripeReturn]);
+ },[session?.user?.id,tab,stripeReturn,orderFocus?.id]);
  useEffect(()=>{
   if(tab==='checkout')loadCheckoutConfig();
  },[tab]);
@@ -1217,6 +1233,7 @@ function Store(){
   setRequestedProduct('');setStoreLinkNotice('');
   if(!preserveCheckoutIntent){checkoutRedirect.current=false;if(next!=='checkout')setDirectPurchase(null);}
   if(next==='home')clearCatalogFilters();
+  if(next!=='account')setOrderFocus(null);
   setSelectedProduct(null);setTab(next);scroll.current?.scrollTo({y:0,animated:false});
  }
  function openCheckout(){
@@ -1405,7 +1422,7 @@ function Store(){
  {(selectedCount>100||selectedRows.length>50)&&<Text style={s.notice}>Select a maximum of 100 units across 50 item lines per order.</Text>}
  </>}</>}
  {tab==='checkout'&&(session?<CheckoutScreen key={session.user.id} session={session} cart={checkoutCart} directPurchase={directPurchase} config={checkoutConfig} configBusy={configBusy} configError={configError} refreshConfig={loadCheckoutConfig} goBack={backFromCheckout} goOrders={()=>navigate('account')} onPlaced={finishCheckout} onSubmitBusy={setCheckoutNavigationBusy}/>:<Empty icon="person-outline" title="Sign in to continue" description="You need your Ultra Sneakers account to review and submit an order." button="Sign in" onPress={openCheckout}/>)}
- {tab==='account'&&<><Text style={s.h1}>{heading}</Text>{directPurchase&&!session&&<View style={s.summary}><Text style={s.h2}>Continue your purchase</Text><Text style={s.muted}>{directPurchase.productName} · {directPurchase.sizeLabel?'Size '+directPurchase.sizeLabel+' · ':''}{directPurchase.quantity} item(s)</Text><Text style={s.small}>Sign in to go directly to checkout. Your shopping cart stays unchanged.</Text><Action secondary label="Back to product" onPress={backFromCheckout}/></View>}{!authReady?<ActivityIndicator color={COLORS.red}/>:session?<AccountCenter onPullScope={setAccountPullAllowed} summaryRefreshRef={summaryRefreshRef} key={session.user.id} session={session} orders={orders} orderLoading={orderLoading} orderError={orderError} signOut={signOut} authBusy={authBusy} openSupport={()=>setSupportOpen(true)} openRequests={()=>{setSpecialFocus('');setSpecialMode('list');setSpecialBack('account');navigate('special');}} checkoutConfig={checkoutConfig} initialOrders={stripeReturn} initialWallet={walletReturn}/>:<View style={s.summary}><View style={{flexDirection:'row',alignItems:'center',gap:10}}><Icon name="shield-checkmark-outline" size={26} color={COLORS.red}/><Text style={s.h2}>{register?'Create your account':'Welcome back'}</Text></View>
+ {tab==='account'&&<><Text style={s.h1}>{heading}</Text>{directPurchase&&!session&&<View style={s.summary}><Text style={s.h2}>Continue your purchase</Text><Text style={s.muted}>{directPurchase.productName} · {directPurchase.sizeLabel?'Size '+directPurchase.sizeLabel+' · ':''}{directPurchase.quantity} item(s)</Text><Text style={s.small}>Sign in to go directly to checkout. Your shopping cart stays unchanged.</Text><Action secondary label="Back to product" onPress={backFromCheckout}/></View>}{!authReady?<ActivityIndicator color={COLORS.red}/>:session?<AccountCenter onPullScope={setAccountPullAllowed} summaryRefreshRef={summaryRefreshRef} key={session.user.id} session={session} orders={orders} orderLoading={orderLoading} orderError={orderError} signOut={signOut} authBusy={authBusy} openSupport={()=>setSupportOpen(true)} openRequests={()=>{setSpecialFocus('');setSpecialMode('list');setSpecialBack('account');navigate('special');}} checkoutConfig={checkoutConfig} initialOrders={stripeReturn} initialWallet={walletReturn} orderFocus={orderFocus}/>:<View style={s.summary}><View style={{flexDirection:'row',alignItems:'center',gap:10}}><Icon name="shield-checkmark-outline" size={26} color={COLORS.red}/><Text style={s.h2}>{register?'Create your account':'Welcome back'}</Text></View>
  {!register&&<View style={{flexDirection:'row',gap:8,flexWrap:'wrap'}}><Chip label="Email & password" active={authMode==='password'} onPress={()=>switchAuth('password')} disabled={authBusy}/><Chip label="Email verification code" active={authMode==='otp'} onPress={()=>switchAuth('otp')} disabled={authBusy}/></View>}
  {authMode==='otp'&&!register?<>{otpStage?<><Text style={s.label}>Check your email</Text><Text style={s.muted}>We sent a sign-in email to {otpMail}. Enter the code or open the secure link.</Text><TextInput accessibilityLabel="Verification code" style={s.input} placeholder="Verification code" keyboardType="number-pad" autoComplete="one-time-code" value={otpCode} onChangeText={v=>setOtpCode(v.replace(/[^0-9]/g,'').slice(0,10))} maxLength={10} editable={!authBusy}/><Action label={authBusy?'Verifying…':'Verify and sign in'} icon="shield-checkmark-outline" disabled={authBusy||otpCode.length<6} onPress={verifyEmailCode}/><Action secondary label={authClock<resendAt?'Resend in '+Math.ceil((resendAt-authClock)/1000)+'s':'Resend email'} disabled={authBusy||authClock<resendAt} onPress={sendEmailCode}/><Pressable onPress={()=>{setOtpStage(false);setOtpCode('');setOtpMail('');setResendAt(0);setAuthMsg('');}} disabled={authBusy}><Text style={s.accountSwitch}>Change email</Text></Pressable></>:<><Text style={s.muted}>Sign in with a temporary verification code sent to your registered email.</Text><CheckoutField label="Email" value={email} onChange={setEmail} placeholder="Email address" keyboardType="email-address" autoCapitalize="none" autoComplete="email" disabled={authBusy}/><Action label={authBusy?'Sending…':'Send verification email'} icon="mail-outline" disabled={authBusy||!configured} onPress={sendEmailCode}/></>}</>:<><Text style={s.label}>Email</Text><TextInput style={s.input} placeholder="Email address" placeholderTextColor={COLORS.muted} autoCapitalize="none" keyboardType="email-address" autoComplete="email" value={email} onChangeText={setEmail}/><Text style={s.label}>Password</Text><TextInput style={s.input} placeholder="Password" secureTextEntry placeholderTextColor={COLORS.muted} autoCapitalize="none" autoComplete={register?'new-password':'current-password'} value={password} onChangeText={setPassword}/><Action label={authBusy?'Please wait…':register?'Create account':'Sign in'} disabled={authBusy||!configured||(register&&checkoutConfig?.customer_registration_enabled!==true)} onPress={authenticate}/></>}
  {(register||checkoutConfig?.customer_registration_enabled===true)?<Pressable disabled={authBusy} onPress={()=>{switchAuth('password');setRegister(!register);}}><Text style={s.accountSwitch}>{register?'Already a member? Sign in':'New here? Create an account'}</Text></Pressable>:<Text style={s.small}>{configBusy?'Loading registration settings…':'New account registration is currently unavailable.'}</Text>}</View>}{!!authMsg&&<Text style={s.notice}>{authMsg}</Text>}</>}
@@ -1419,7 +1436,7 @@ function Store(){
  </View></View>}
  <Modal transparent visible={!!quantityRow&&!detail&&tab==='bag'} animationType="fade" onRequestClose={()=>setQuantityLine(null)}><View style={s.bagModalOverlay}><Pressable style={StyleSheet.absoluteFill} accessibilityLabel="Close quantity picker" onPress={()=>setQuantityLine(null)}/><View style={s.bagModal}><View style={s.sectionRow}><Text style={s.h2}>Select quantity</Text><Pressable accessibilityRole="button" accessibilityLabel="Close quantity picker" onPress={()=>setQuantityLine(null)} style={s.bagRemove}><Icon name="close" size={24}/></Pressable></View><Text style={s.muted}>{quantityRow?.p?.name||''}</Text><ScrollView style={{maxHeight:300}} contentContainerStyle={{gap:6,paddingVertical:4}}>{Array.from({length:quantityLimit},(_,i)=>i+1).map(n=><Pressable key={n} accessibilityRole="radio" accessibilityState={{checked:quantityRow?.quantity===n}} onPress={()=>setBagQuantity(quantityRow,n)} style={[s.bagQuantityOption,quantityRow?.quantity===n&&s.bagFilterActive]}><Text style={s.label}>{n}</Text>{quantityRow?.quantity===n&&<Icon name="checkmark-circle" color={COLORS.red}/>}</Pressable>)}</ScrollView></View></View></Modal>
  <View pointerEvents="box-none" style={[s.nav,cartDock.docked&&s.navDocked,cartDock.navSafeStyle]}>{[['home','home','Home'],['shop','grid','Shop'],['favorites','heart','Favorites'],['bag','cart','Cart'],['account','person','Account']].map(([value,icon,label])=><Pressable key={value} accessibilityRole="tab" accessibilityState={{selected:tab===value||(tab==='checkout'&&value==='bag')}} onPress={()=>navigate(value)} style={({pressed})=>[s.navButton,(tab===value||(tab==='checkout'&&value==='bag'))&&s.navButtonActive,pressed&&{transform:[{scale:.94}]}]}><View style={[s.navIcon, (tab===value||(tab==='checkout'&&value==='bag'))&&s.navIconActive]}><GlassNavIcon name={icon} avatar={session?.user?.user_metadata?.store_avatar}/>{value==='bag'&&count>0&&<View style={s.navBadge}><Text style={s.countBadgeText}>{count>99?'99+':count}</Text></View>}</View><Text style={[s.navLabel,(tab===value||(tab==='checkout'&&value==='bag'))&&s.red]}>{label}</Text></Pressable>)}</View>
- {supportOpen?<CustomerSupport key={session?.user?.id||'guest'} session={session} context={supportContext} onContextSent={()=>setSupportContext(null)} onOpenRequest={id=>{setSupportOpen(false);setSupportContext(null);setSpecialFocus(id);setSpecialMode('list');setSpecialBack('account');navigate('special');}} onOpenProduct={id=>{setSupportOpen(false);setSupportContext(null);heroNavigate('https://ultra-sneakers.pages.dev/?product='+encodeURIComponent(id));}} close={()=>{setSupportOpen(false);setSupportContext(null);}} signIn={()=>{setSupportOpen(false);setSupportContext(null);navigate('account');}}/>:null}
+ {supportOpen?<CustomerSupport key={session?.user?.id||'guest'} session={session} context={supportContext} onContextSent={()=>setSupportContext(null)} onOpenRequest={id=>{setSupportOpen(false);setSupportContext(null);setSpecialFocus(id);setSpecialMode('list');setSpecialBack('account');navigate('special');}} onOpenProduct={id=>{setSupportOpen(false);setSupportContext(null);heroNavigate('https://ultra-sneakers.pages.dev/?product='+encodeURIComponent(id));}} onOpenOrder={(id,number)=>{setSupportOpen(false);setSupportContext(null);setOrderFocus({id,number});navigate('account');}} close={()=>{setSupportOpen(false);setSupportContext(null);}} signIn={()=>{setSupportOpen(false);setSupportContext(null);navigate('account');}}/>:null}
  </SafeAreaView>;
 }
 export default function App(){return <SafeAreaProvider><Store/></SafeAreaProvider>;}
