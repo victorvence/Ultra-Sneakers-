@@ -9,3 +9,6 @@
 
 /_expo/static/js/web/*
   Cache-Control: public, max-age=31536000, immutable
+
+/visual-search/*
+  Cache-Control: public, max-age=0, must-revalidate
