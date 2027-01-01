@@ -124,10 +124,7 @@ export default function AdvertisementsPage() {
 
         const { data: admin, error: adminError } =
           await supabase
-            .from('admins')
-            .select('user_id')
-            .eq('user_id', data.user.id)
-            .maybeSingle();
+            .rpc('has_admin_access',{p_permission:'advertisements'});
 
         if (adminError || !admin) {
           throw new Error('Administrator access required.');

@@ -13,30 +13,47 @@ const supabase = createClient(
 );
 
 const modules = [
-  { icon: '💬', name: 'Customer Messages', path: '/messages', ready: true },
-  { icon: '🔎', name: 'Special Requests', path: '/special-requests', ready: true },
-  { icon: '▦', name: 'Dashboard', path: '/dashboard', ready: true },
-  { icon: '📦', name: 'Products', path: '/', ready: true },
-  { icon: '👕', name: 'Clothing', path: '/clothing', ready: true },
-  { icon: '★', name: 'Reviews Management', path: '/reviews', ready: true },
-  { icon: '%', name: 'Sales Tax', path: '/taxes', ready: true },
-  { icon: '🛍', name: 'Orders', path: '/orders', ready: true },
-  { icon: '👥', name: 'Customers', path: '/customers', ready: true },
-  { icon: '▤', name: 'Inventory', path: '/inventory', ready: true },
-  { icon: '💳', name: 'Payments', path: '/payments', ready: true },
-  { icon: '🚚', name: 'Shipping', path: '/shipping', ready: true },
-  { icon: '📊', name: 'Analytics', path: '/analytics', ready: true },
-  { icon: '🏷', name: 'Discount Coupons', path: '/coupons', ready: true },
-  { icon: '📢', name: 'Advertising & Promotions', path: '/advertisements', ready: true },
-  { icon: '⚙', name: 'Settings', path: '/settings', ready: true }
+  { icon: '💬', name: 'Customer Messages', path: '/messages', permission: 'messages', ready: true },
+  { icon: '🔎', name: 'Special Requests', path: '/special-requests', permission: 'special_requests', ready: true },
+  { icon: '▦', name: 'Dashboard', path: '/dashboard', permission: 'dashboard', ready: true },
+  { icon: '📦', name: 'All Products', path: '/', permission: 'products', ready: true },
+  { icon: '👟', name: 'Sneakers', path: '/sneakers', permission: 'products', ready: true },
+  { icon: '👕', name: 'Clothing', path: '/clothing', permission: 'products', ready: true },
+  { icon: '👖', name: 'Pants', path: '/pants', permission: 'products', ready: true },
+  { icon: '👜', name: 'Bags', path: '/bags', permission: 'products', ready: true },
+  { icon: '🧢', name: 'Caps', path: '/caps', permission: 'products', ready: true },
+  { icon: '🩴', name: 'Slides & Slippers', path: '/slides', permission: 'products', ready: true },
+  { icon: '👠', name: 'Heels', path: '/heels', permission: 'products', ready: true },
+  { icon: '🥾', name: 'Boots', path: '/boots', permission: 'products', ready: true },
+  { icon: '🧦', name: 'Socks', path: '/socks', permission: 'products', ready: true },
+  { icon: '▰', name: 'Belts', path: '/belts', permission: 'products', ready: true },
+  { icon: '★', name: 'Reviews Management', path: '/reviews', permission: 'reviews', ready: true },
+  { icon: '%', name: 'Sales Tax', path: '/taxes', permission: 'taxes', ready: true },
+  { icon: '🛍', name: 'Orders', path: '/orders', permission: 'orders', ready: true },
+  { icon: '👥', name: 'Customers', path: '/customers', permission: 'customers', ready: true },
+  { icon: '▤', name: 'Inventory', path: '/inventory', permission: 'inventory', ready: true },
+  { icon: '💳', name: 'Payments', path: '/payments', permission: 'payments', ready: true },
+  { icon: '🚚', name: 'Shipping', path: '/shipping', permission: 'shipping', ready: true },
+  { icon: '📊', name: 'Analytics', path: '/analytics', permission: 'analytics', ready: true },
+  { icon: '🏷', name: 'Discount Coupons', path: '/coupons', permission: 'coupons', ready: true },
+  { icon: '📢', name: 'Advertising & Promotions', path: '/advertisements', permission: 'advertisements', ready: true },
+  { icon: '🔐', name: 'Team & Access', path: '/team', ownerOnly: true, ready: true },
+  { icon: '⚙', name: 'Settings', path: '/settings', ownerOnly: true, ready: true }
 ];
 
-export default function AdminMenu() {
+export default function AdminMenu({children}) {
   const pathname = usePathname();
   const router = useRouter();
 
   const [open, setOpen] = useState(false);
   const [authorized, setAuthorized] = useState(false);
+  const [ready,setReady]=useState(false);
+  const [signedIn,setSignedIn]=useState(false);
+  const [access,setAccess]=useState(null);
+  const [signInBusy,setSignInBusy]=useState(false);
+  const visibleModules=modules.filter(item=>item.ownerOnly?access?.owner:!!access?.permissions?.[item.permission]);
+  const currentModule=modules.find(item=>item.path===pathname);
+  const pageAllowed=visibleModules.some(item=>item.path===pathname);
   const [email, setEmail] = useState('');
   const [error, setError] = useState('');
   const [notifications, setNotifications] = useState([]);
@@ -47,49 +64,41 @@ export default function AdminMenu() {
 
   useEffect(() => {
     let mounted = true;
-
+    let sequence=0;
     async function checkAdmin() {
-      const { data, error } = await supabase.auth.getUser();
-
-      if (!mounted) return;
-
-      if (error || !data.user) {
-        setAuthorized(false);
-        setOpen(false);
-        return;
+      const seq=++sequence;
+      const {data,error}=await supabase.auth.getUser();
+      if(!mounted || seq!==sequence)return;
+      if(error||!data.user){
+        setSignedIn(false);setAuthorized(false);setAccess(null);setOpen(false);setReady(true);return;
       }
-
-      const { data: admin, error: adminError } = await supabase
-        .from('admins')
-        .select('user_id')
-        .eq('user_id', data.user.id)
-        .maybeSingle();
-
-      if (!mounted) return;
-
-      if (adminError || !admin) {
-        setAuthorized(false);
-        setOpen(false);
-        return;
+      setSignedIn(true);
+      setEmail(data.user.email||'');
+      const {data:permissions,error:permissionError}=await supabase.rpc('get_my_admin_access');
+      if(!mounted || seq!==sequence)return;
+      if(permissionError||!permissions){
+        setAccess(null);setAuthorized(false);setOpen(false);
+        setError('Unable to verify administrative access. Try signing in again.');
+      }else{
+        setAccess(permissions);
+        setAuthorized(!!permissions.owner || Object.keys(permissions.permissions||{}).length>0);
+        setError('');
       }
-
-      setEmail(data.user.email || '');
-      setAuthorized(true);
+      setReady(true);
     }
-
     checkAdmin();
-
-    const { data: listener } =
-      supabase.auth.onAuthStateChange(() => {
-        setAuthorized(false);
-        setTimeout(checkAdmin, 0);
-      });
-
-    return () => {
-      mounted = false;
-      listener.subscription.unsubscribe();
-    };
+    const {data:listener}=supabase.auth.onAuthStateChange((event)=>{
+      if(event==='SIGNED_OUT') {setSignedIn(false);setAuthorized(false);setAccess(null);setOpen(false);}
+      setTimeout(checkAdmin,0);
+    });
+    const timer=setInterval(checkAdmin,20000);
+    window.addEventListener('focus',checkAdmin);
+    return ()=>{mounted=false;clearInterval(timer);window.removeEventListener('focus',checkAdmin);listener.subscription.unsubscribe();};
   }, []);
+
+  useEffect(()=>{
+    if(authorized && pathname==='/' && !pageAllowed && visibleModules.length)router.replace(visibleModules[0].path);
+  },[authorized,pathname,pageAllowed,visibleModules.map(x=>x.path).join(','),router]);
 
   useEffect(() => {
     setOpen(false);
@@ -97,7 +106,7 @@ export default function AdminMenu() {
 
   useEffect(() => {
     if (!authorized || !open) return;
-    modules.filter(item => item.ready).forEach(item => router.prefetch(item.path));
+    visibleModules.filter(item => item.ready).forEach(item => router.prefetch(item.path));
   }, [authorized, open, router]);
 
   useEffect(() => {
@@ -178,7 +187,22 @@ export default function AdminMenu() {
     window.location.href = '/';
   }
 
-  if (!authorized) return null;
+  async function signIn(e){
+    e.preventDefault();setSignInBusy(true);setError('');
+    const form=e.currentTarget;const data=new FormData(form);
+    try{
+      const {error}=await supabase.auth.signInWithPassword({email:String(data.get('email')).trim(),password:String(data.get('password'))});
+      if(error)setError(error.message);
+    }finally{form.reset();setSignInBusy(false);}
+  }
+  if(!ready)return <main><p>Loading secure admin access…</p></main>;
+  if(!authorized)return <main style={{maxWidth:500,margin:'50px auto',padding:20}}>
+    <h1>ULTRA <span style={{color:'#ef2348'}}>SNEAKERS</span></h1>
+    {signedIn?<section className="card"><h2>Access unavailable</h2><p>Your account has no enabled administrative permissions. Contact the owner.</p><button onClick={logout}>Sign out</button></section>:
+    <form className="card login" onSubmit={signIn}><h2>Administrator Login</h2><label>Email<input name="email" type="email" autoComplete="username" required/></label><label>Password<input name="password" type="password" autoComplete="current-password" required/></label><button disabled={signInBusy}>{signInBusy?'Signing in…':'Sign in'}</button></form>}
+    {error&&<p role="alert">{error}</p>}
+  </main>;
+
 
   return (
     <>
@@ -230,7 +254,7 @@ export default function AdminMenu() {
           )}
         </div>
         <div className="us-admin-indicator">
-          <i /> ADMIN
+          <i /> {access?.owner?"OWNER":"STAFF"}
         </div>
       </header>
 
@@ -262,7 +286,7 @@ export default function AdminMenu() {
           <div className="us-admin-profile">
             <img src="/ultra-mark.png?v=crystal" alt="Ultra Sneakers" className="us-avatar" width="46" height="46" />
             <div className="us-profile-info">
-              <strong>Administrator</strong>
+              <strong>{access?.role||"Administrator"}</strong>
               <small>{email}</small>
             </div>
           </div>
@@ -272,7 +296,7 @@ export default function AdminMenu() {
           </div>
 
           <nav className="us-navigation">
-            {modules.map((item) => {
+            {visibleModules.map((item) => {
               const active = pathname === item.path;
 
               if (!item.ready) {
@@ -348,6 +372,10 @@ export default function AdminMenu() {
         </aside>
       )}
 
+      {pageAllowed ? <>
+        {currentModule?.permission && access?.permissions?.[currentModule.permission]==='read' && <p role="status" style={{margin:'12px auto',maxWidth:1100,padding:12,border:'1px solid #6d6475',borderRadius:10}}>View-only access. Changes are blocked by the server.</p>}
+        {children}
+      </> : <main><section className="card"><h2>Access restricted</h2><p>You do not have permission to open this module.</p>{visibleModules[0]&&<Link href={visibleModules[0].path}>Go to {visibleModules[0].name}</Link>}</section></main>}
       <style jsx global>{`
         .us-admin-header,
         .us-admin-sidebar,

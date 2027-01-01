@@ -81,7 +81,7 @@ export default function Orders(){
   let live=true;const epoch=++sessionEpoch.current;
   (async()=>{try{
    const {data:{user},error}=await db.auth.getUser();if(error||!user)return;
-   const r=await db.from('admins').select('user_id').eq('user_id',user.id).maybeSingle();
+   const r=await db.rpc('has_admin_access',{p_permission:'orders'});
    if(r.error)throw r.error;
    if(!r.data||!live||epoch!==sessionEpoch.current)return;
    const loaded=await load(epoch);
