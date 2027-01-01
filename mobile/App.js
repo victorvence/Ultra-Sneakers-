@@ -1137,7 +1137,7 @@ function Store(){
   try{
    const p=await getCatalog(db);
    if(!mounted.current||run!==loadSequence.current)return;
-   setProducts(p);setCatalogVersion(v=>v+1);setCatalogReady(true);
+   setProducts(p);setCatalogVersion(v=>v+1);setCatalogReady(true);return p;
   }catch(e){if(mounted.current&&run===loadSequence.current)setError(e.message||'Unable to load the catalog.');}
   finally{if(mounted.current&&run===loadSequence.current)setBusy(false);}
  }
@@ -1412,7 +1412,7 @@ function Store(){
  {(register||checkoutConfig?.customer_registration_enabled===true)?<Pressable disabled={authBusy} onPress={()=>{switchAuth('password');setRegister(!register);}}><Text style={s.accountSwitch}>{register?'Already a member? Sign in':'New here? Create an account'}</Text></Pressable>:<Text style={s.small}>{configBusy?'Loading registration settings…':'New account registration is currently unavailable.'}</Text>}</View>}{!!authMsg&&<Text style={s.notice}>{authMsg}</Text>}</>}
  </>}
  </ScrollView>{Platform.OS==='web'&&<WebPullRefresh scrollRef={scroll} scrollKey={tab==='special'?'special-request-scroll':'store-scroll'} scopeKey={tab+':'+(selectedProduct||'')} enabled={webPullEnabled} onRefresh={refreshCurrentView}/>}</KeyboardAvoidingView>
- {visualSearchOpen&&<VisualSearch products={products} renderIcon={(name,size)=><Icon name={name} size={size} color={COLORS.text}/>} onClose={()=>setVisualSearchOpen(false)} onProduct={p=>{setVisualSearchOpen(false);clearCatalogFilters();navigate('shop');openProduct(p);}} onRequest={()=>{setVisualSearchOpen(false);setSpecialFocus('');setSpecialMode('new');setSpecialBack(tab==='shop'?'shop':'home');navigate('special');}}/>}
+ {visualSearchOpen&&<VisualSearch products={products} refreshCatalog={loadCatalog} renderIcon={(name,size)=><Icon name={name} size={size} color={COLORS.text}/>} onClose={()=>setVisualSearchOpen(false)} onProduct={p=>{setVisualSearchOpen(false);clearCatalogFilters();navigate('shop');openProduct(p);}} onRequest={()=>{setVisualSearchOpen(false);setSpecialFocus('');setSpecialMode('new');setSpecialBack(tab==='shop'?'shop':'home');navigate('special');}}/>}
  {cartDock.docked&&<View style={s.bagFooter}><View style={s.bagFooterInner}>
  {bagSummaryOpen&&<View style={s.bagBreakdown}><MoneyRow label="Selected products" value={subtotal} currency={bagCurrency}/><Text style={s.small}>{selectedCount>0&&selectedRows.every(shipsFree)?'Shipping included on every selected item.':'Shipping calculated during checkout.'} Taxes and any eligible discount will be confirmed at checkout.</Text>{!!checkoutConfig&&!checkoutConfig.checkout_enabled&&<Text style={s.warning}>Order submission is not open yet. You can still review your selection.</Text>}</View>}
  <View style={[s.bagFooterRow,cartDock.compact&&s.bagFooterRowCompact]}>{bagCheck(allSelected,toggleAllBag,'Select all items',selectedCount>0&&!allSelected)}<Pressable accessibilityRole="button" accessibilityLabel="Toggle price breakdown" accessibilityState={{expanded:bagSummaryOpen}} onPress={()=>setBagSummaryOpen(v=>!v)} style={s.bagFooterTotal}><Text style={s.small}>Subtotal · {selectedCount} selected</Text><View style={{flexDirection:'row',alignItems:'center',gap:4}}><Text style={s.bagFooterPrice}>{catalogReady?bagMoney(subtotal):'—'}</Text><Icon name={bagSummaryOpen?'chevron-down':'chevron-up'} color={COLORS.muted} size={16}/></View></Pressable>
@@ -1458,8 +1458,10 @@ const s=StyleSheet.create({
  bagEta:{flexDirection:'row',alignItems:'center',gap:6,paddingLeft:8},
  cartScrollArea:{minHeight:0},
  cartPage:{paddingBottom:20},
- bagFooter:{...crystalSurface,backgroundColor:COLORS.card,borderTopWidth:1,borderColor:COLORS.line,flexShrink:0},
- bagFooterInner:{width:'100%',maxWidth:1024,alignSelf:'center',paddingHorizontal:16,paddingVertical:10,gap:6},
+ // The cart total is a floating crystal capsule matching the navigation
+ // below it, but both remain normal-flow siblings so they cannot overlap.
+ bagFooter:{...crystalSurface,backgroundColor:'rgba(220,230,245,.11)',borderWidth:1,borderColor:'rgba(255,255,255,.34)',borderRadius:29,width:'96%',maxWidth:1024,alignSelf:'center',flexShrink:0,marginTop:4,...(Platform.OS==='web'?{backdropFilter:'blur(10px) saturate(150%)',WebkitBackdropFilter:'blur(10px) saturate(150%)',boxShadow:'inset 0 1px 2px rgba(255,255,255,.30), inset 0 -1px 2px rgba(255,255,255,.12), 0 5px 18px rgba(0,0,0,.25)'}:{})},
+ bagFooterInner:{width:'100%',maxWidth:1024,alignSelf:'center',paddingHorizontal:12,paddingVertical:8,gap:4},
  bagFooterRow:{flexDirection:'row',alignItems:'center',gap:6},
  bagFooterRowCompact:{flexWrap:'wrap',rowGap:8},
  bagFooterTotal:{flex:1,minWidth:85,gap:2},
@@ -1576,7 +1578,7 @@ const s=StyleSheet.create({
  input:{backgroundColor:COLORS.field,color:COLORS.text,borderColor:COLORS.line,borderWidth:1,borderRadius:10,padding:13,fontSize:16},
  accountSwitch:{color:COLORS.red,fontSize:14,fontWeight:'700',paddingVertical:8,textAlign:'center'},
  nav:{position:'absolute',bottom:8,zIndex:20,flexDirection:'row',backgroundColor:'rgba(220,230,245,.11)',borderWidth:1,borderColor:'rgba(255,255,255,.34)',borderRadius:29,width:'96%',maxWidth:1024,alignSelf:'center',padding:5,...(Platform.OS==='web'?{backdropFilter:'blur(6px) saturate(150%)',WebkitBackdropFilter:'blur(6px) saturate(150%)',boxShadow:'inset 0 1px 2px rgba(255,255,255,.35), inset 0 -1px 2px rgba(255,255,255,.18), 0 4px 16px rgba(0,0,0,.15)'}:{})},
- navDocked:{position:'relative',bottom:0,marginTop:4,flexShrink:0},
+ navDocked:{position:'relative',bottom:0,marginTop:7,flexShrink:0},
  navButton:{flex:1,alignItems:'center',gap:2,paddingVertical:5,borderRadius:23,minWidth:0},
  navButtonActive:{backgroundColor:COLORS.tint},
  navIcon:{width:47,height:36,borderRadius:18,alignItems:'center',justifyContent:'center',position:'relative'},

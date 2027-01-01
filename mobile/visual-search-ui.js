@@ -18,8 +18,9 @@ function engine(){
 }
 const fmt=n=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(Number(n||0)/100);
 function Btn({label,onPress,secondary=false,disabled=false,children}){return <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={onPress} style={[s.btn,secondary&&s.secondary,disabled&&{opacity:.5}]}>{children}<Text style={s.btnText}>{label}</Text></Pressable>;}
-export default function VisualSearch({products,onClose,onProduct,onRequest,renderIcon}){
+export default function VisualSearch({products,refreshCatalog,onClose,onProduct,onRequest,renderIcon}){
  const [file,F]=useState(null),[preview,P]=useState(''),[busy,B]=useState(false),[progress,G]=useState(''),[error,E]=useState(''),[results,R]=useState(null);
+ const [searchedProducts,SP]=useState(products);
  const running=useRef(null),mounted=useRef(true),serial=useRef(0),picker=useRef(null);
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;serial.current++;running.current?.abort();if(picker.current){picker.current.remove();picker.current=null;}};},[]);
  useEffect(()=>{if(!file){P('');return;}const url=URL.createObjectURL(file);P(url);return()=>URL.revokeObjectURL(url);},[file]);
@@ -31,8 +32,9 @@ export default function VisualSearch({products,onClose,onProduct,onRequest,rende
   F(selected);R(null);E('');G('Loading visual search…');B(true);
   const alive=()=>mounted.current&&serial.current===id&&!ctl.signal.aborted;
   try{
-   const visual=await engine();if(!alive())return;
-   const data=await visual.searchImage(selected,products,{signal:ctl.signal,onProgress:step=>{if(alive())G(step);}});
+   const [visual,latest]=await Promise.all([engine(),refreshCatalog()]);if(!alive())return;
+   if(!Array.isArray(latest))throw Error('Unable to refresh the current catalog. Please retry.');SP(latest);
+   const data=await visual.searchImage(selected,latest,{signal:ctl.signal,onProgress:step=>{if(alive())G(step);}});
    if(alive())R(data);
   }catch(e){
    if(alive())E(e?.message?.includes('Failed to fetch')?'Unable to load visual search. Check your connection and retry.':e?.message||'Unable to compare this photo.');
@@ -50,7 +52,7 @@ export default function VisualSearch({products,onClose,onProduct,onRequest,rende
  }
  function close(){serial.current++;running.current?.abort();onClose();}
  function stop(){serial.current++;running.current?.abort();B(false);G('');E('Search cancelled. Choose a photo or try again.');}
- const resultMap=new Map(products.map(p=>[p.id,p]));
+ const resultMap=new Map(searchedProducts.map(p=>[p.id,p]));
  const shown=(results?.results||[]).map(r=>({...r,product:resultMap.get(r.id)})).filter(r=>r.product);
  const noStrong=shown.length>0&&shown[0].score<.47;
  return <Modal visible animationType="fade" presentationStyle="fullScreen" onRequestClose={close}>
