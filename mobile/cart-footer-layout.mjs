@@ -8,6 +8,8 @@ export function cartFooterLayout({tab,hasDetail,hydrated,cartLines,width,platfor
  return {
   docked,
   compact:docked&&Number.isFinite(width)&&width<370,
+  // Retain a one-row capsule on 320px phones; wrap only on ultra-narrow layouts.
+  wrap:docked&&Number.isFinite(width)&&width<320,
   viewportStyle:docked&&platform==='web'?{maxHeight:'100dvh',minHeight:0}:null,
   navSafeStyle:docked?(platform==='web'?{
    // CSS env handles Safari/PWA insets even before SafeAreaProvider updates.
