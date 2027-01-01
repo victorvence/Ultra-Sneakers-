@@ -65,3 +65,17 @@ export function sizeError(kind){
  if(kind==='clothing')return 'Choose a clothing letter size, such as XS, S, M, L, XL or 2XL.';
  return 'Choose a US shoe size.';
 }
+
+/** Buyer-facing groups; admin editor categories and size rules remain unchanged. */
+export const storefrontSections=['sneakers','clothing','accessories','bags','slides','heels','boots'];
+export const storefrontSectionNames={...sectionNames,accessories:'Accessories'};
+const walletCategories=['Wallets','Wallet','Card Holders','Card Holder','Cardholders','Cardholder','Coin Purses','Coin Purse','Money Clips','Money Clip'];
+export function storefrontSection(p){
+ const kind=editorKind(p);
+ if(['caps','socks','belts','other'].includes(kind)||includes(walletCategories,p?.category))return 'accessories';
+ if(kind==='pants'||kind==='clothing')return 'clothing';
+ return kind;
+}
+export function inStorefrontSection(p,section){
+ return section==='all'||storefrontSection(p)===section;
+}
