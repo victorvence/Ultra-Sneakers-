@@ -57,6 +57,8 @@ export default function AdminMenu({children}) {
   const [email, setEmail] = useState('');
   const [error, setError] = useState('');
   const [notifications, setNotifications] = useState([]);
+  const [recipientId,setRecipientId]=useState('');
+  const [unreadCount,setUnreadCount]=useState(0);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [notificationsError, setNotificationsError] = useState('');
   const [messageDetails, setMessageDetails] = useState({});
@@ -70,9 +72,10 @@ export default function AdminMenu({children}) {
       const {data,error}=await supabase.auth.getUser();
       if(!mounted || seq!==sequence)return;
       if(error||!data.user){
-        setSignedIn(false);setAuthorized(false);setAccess(null);setOpen(false);setReady(true);return;
+        setSignedIn(false);setAuthorized(false);setAccess(null);setRecipientId('');setOpen(false);setReady(true);return;
       }
       setSignedIn(true);
+      setRecipientId(data.user.id);
       setEmail(data.user.email||'');
       const {data:permissions,error:permissionError}=await supabase.rpc('get_my_admin_access');
       if(!mounted || seq!==sequence)return;
@@ -88,7 +91,7 @@ export default function AdminMenu({children}) {
     }
     checkAdmin();
     const {data:listener}=supabase.auth.onAuthStateChange((event)=>{
-      if(event==='SIGNED_OUT') {setSignedIn(false);setAuthorized(false);setAccess(null);setOpen(false);}
+      if(event==='SIGNED_OUT') {setSignedIn(false);setAuthorized(false);setAccess(null);setRecipientId('');setOpen(false);}
       setTimeout(checkAdmin,0);
     });
     const timer=setInterval(checkAdmin,20000);
@@ -110,34 +113,37 @@ export default function AdminMenu({children}) {
   }, [authorized, open, router]);
 
   useEffect(() => {
-    if (!authorized) {
-      setNotifications([]);
+    if (!authorized || !recipientId) {
+      setNotifications([]);setUnreadCount(0);
       setNotificationsOpen(false);
       setNotificationsError('');
       setMessageDetails({});
       return;
     }
-    let active = true;
+    let active = true, sequence=0, visible=[];
+    setNotifications([]);setUnreadCount(0);setMessageDetails({});
     async function refreshNotifications() {
-      const { data, error: loadError } = await supabase
+      const current=++sequence;
+      const { data, count, error: loadError } = await supabase
         .from('store_notifications')
-        .select('id,event_key,title,body,created_at,read_at')
+        .select('id,event_key,title,body,created_at,read_at',{count:'exact'})
+        .eq('recipient_id',recipientId).is('read_at',null)
         .order('created_at', { ascending: false })
         .limit(30);
-      if (!active) return;
+      if (!active || current!==sequence) return;
       if (loadError) setNotificationsError('Unable to load notifications');
       else {
-        setNotifications(data || []);
+        visible=data||[];setNotifications(visible);setUnreadCount(count??visible.length);
         setNotificationsError('');
         const ids = [...new Set((data || []).map(n => n.event_key?.match(/^message:([0-9a-f-]{36})$/i)?.[1]).filter(Boolean))];
-        if (!ids.length) return;
+        if (!ids.length){setMessageDetails({});return;}
         const { data: messages, error: messagesError } = await supabase.from('support_messages')
           .select('id,customer_id,body,attachment_type').in('id', ids);
-        if (!active || messagesError || !messages?.length) return;
+        if (!active || current!==sequence || messagesError || !messages?.length) return;
         const customerIds = [...new Set(messages.map(message => message.customer_id))];
         const { data: profiles } = await supabase.from('customer_profiles')
           .select('auth_user_id,full_name,email,phone').in('auth_user_id', customerIds);
-        if (!active) return;
+        if (!active || current!==sequence) return;
         const people = Object.fromEntries((profiles || []).map(profile => [profile.auth_user_id, profile]));
         setMessageDetails(Object.fromEntries(messages.map(message => [message.id, {
           customerId: message.customer_id,
@@ -151,26 +157,59 @@ export default function AdminMenu({children}) {
     refreshNotifications();
     const timer = setInterval(refreshNotifications, 15000);
     const onFocus = () => refreshNotifications();
+    // Successful writes in the conversation page update the bell immediately,
+    // while the refresh reconciles the exact count (even beyond 30 visible alerts).
+    const onNotificationsRead = event => {
+      const ids=event.detail?.recipientId===recipientId?event.detail.ids:[];
+      if(!Array.isArray(ids)||!ids.length)return;
+      const readIds=new Set(ids);
+      const previous=visible.length;
+      visible=visible.filter(item=>!readIds.has(item.id));
+      const removed=previous-visible.length;
+      setNotifications(visible);
+      if(removed)setUnreadCount(count=>Math.max(0,count-removed));
+      refreshNotifications();
+    };
     window.addEventListener('focus', onFocus);
+    window.addEventListener('ultra:notifications-read',onNotificationsRead);
     return () => {
       active = false;
       clearInterval(timer);
       window.removeEventListener('focus', onFocus);
+      window.removeEventListener('ultra:notifications-read',onNotificationsRead);
     };
-  }, [authorized]);
+  }, [authorized,recipientId]);
 
   async function markNotificationRead(id) {
-    const { error: updateError } = await supabase
+    if(!recipientId)return false;
+    const { data, error: updateError } = await supabase
       .from('store_notifications')
       .update({ read_at: new Date().toISOString() })
-      .eq('id', id);
-    if (updateError) { setNotificationsError('Unable to mark notification as read'); return; }
-    if (!updateError) {
-      setNotifications((items) => items.filter((item) => item.id !== id));
-    }
+      .eq('recipient_id',recipientId).eq('id',id).is('read_at',null).select('id');
+    if (updateError) { setNotificationsError('Unable to mark notification as read'); return false; }
+    const ids=(data||[]).map(row=>row.id);
+    // If another tab already read it, remove stale UI and reconcile.
+    window.dispatchEvent(new CustomEvent('ultra:notifications-read',{detail:{recipientId,ids:ids.length?ids:[id]}}));
+    return true;
   }
 
-  const unreadCount = notifications.filter((item) => !item.read_at).length;
+  async function openNotification(item,detail) {
+    if(!await markNotificationRead(item.id))return;
+    setNotificationsOpen(false);
+    let customerId=detail?.customerId;
+    const messageId=item.event_key?.match(/^message:([0-9a-f-]{36})$/i)?.[1];
+    if(!customerId&&messageId&&access?.permissions?.messages){
+      const {data}=await supabase.from('support_messages').select('customer_id').eq('id',messageId).maybeSingle();
+      customerId=data?.customer_id;
+    }
+    if(customerId&&(access?.owner||access?.permissions?.messages)){
+      if(pathname==='/messages')window.dispatchEvent(new CustomEvent('ultra:open-support-customer',{detail:{customerId}}));
+      router.push('/messages?customer='+encodeURIComponent(customerId));
+    }else{
+      const orderId=item.event_key?.match(/^(?:paid|shipped|delivered|tracking):([0-9a-f-]{36})(?::|$)/i)?.[1];
+      if(orderId&&(access?.owner||access?.permissions?.orders))router.push('/orders?order='+encodeURIComponent(orderId));
+    }
+  }
 
   async function logout() {
     setError('');
@@ -241,13 +280,15 @@ export default function AdminMenu({children}) {
                 const detail = messageDetails[messageId];
                 return (
                 <div key={item.id} className={'us-notification-item ' + (!item.read_at ? 'us-notification-unread' : '')}>
-                  <strong>{detail?.name || item.title || 'New message'}</strong>
-                  {detail?.email && <small>{detail.email}</small>}
-                  {detail?.phone && <small>{detail.phone}</small>}
-                  <p>{detail?.preview || item.body || ''}</p>
-                  {detail?.customerId && <Link href={'/messages?customer=' + encodeURIComponent(detail.customerId)} onClick={() => setNotificationsOpen(false)}>Open conversation</Link>}
-                  <small>{new Date(item.created_at).toLocaleString()}</small>
-                  {!item.read_at && <button type="button" onClick={() => markNotificationRead(item.id)}>Mark as read</button>}
+                  <button type="button" className="us-notification-open" onClick={()=>openNotification(item,detail)}>
+                    <strong>{detail?.name || item.title || 'New message'}</strong>
+                    {detail?.email && <small>{detail.email}</small>}
+                    {detail?.phone && <small>{detail.phone}</small>}
+                    <span className="us-notification-preview">{detail?.preview || item.body || ''}</span>
+                    <small>{new Date(item.created_at).toLocaleString()}</small>
+                    <span className="us-notification-open-label">{messageId?'Open conversation':'Open notification'} ›</span>
+                  </button>
+                  <button type="button" onClick={() => markNotificationRead(item.id)}>Mark as read</button>
                 </div>
               );})}
             </div>
@@ -408,6 +449,9 @@ export default function AdminMenu({children}) {
         .us-notification-item p { margin: 5px 0; color: #ccc; }
         .us-notification-item small { display: block; color: #999; }
         .us-notification-item button { margin-top: 8px; border: 1px solid #ef2348; border-radius: 7px; background: transparent; color: #ff6a86; padding: 5px 8px; cursor: pointer; }
+        .us-notification-item button.us-notification-open { display:block;width:100%;text-align:left;border:0;background:transparent;color:inherit;padding:0;margin:0;font:inherit; }
+        .us-notification-preview { display:block;margin:5px 0;color:#ccc;white-space:pre-wrap; }
+        .us-notification-open-label { display:block;color:#ff8ca4;font-weight:700;margin-top:6px; }
         .us-notification-unread { border-left: 3px solid #ef2348; padding-left: 8px; }
         .us-menu-toggle {
           background: #242429;

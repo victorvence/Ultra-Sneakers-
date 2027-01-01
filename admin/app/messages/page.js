@@ -4,7 +4,12 @@ import {createClient} from '@supabase/supabase-js';
 const db=createClient(process.env.NEXT_PUBLIC_SUPABASE_URL,process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY);
 export default function Messages(){
  const [requestedCustomer,setRequestedCustomer]=useState('');
- useEffect(()=>{setRequestedCustomer(new URLSearchParams(window.location.search).get('customer') || '');},[]);
+ useEffect(()=>{
+  setRequestedCustomer(new URLSearchParams(window.location.search).get('customer') || '');
+  const open=e=>setRequestedCustomer(e.detail?.customerId||'');
+  window.addEventListener('ultra:open-support-customer',open);
+  return()=>window.removeEventListener('ultra:open-support-customer',open);
+ },[]);
  const [uid,U]=useState(''),[threads,T]=useState([]),[selected,S]=useState(''),[messages,M]=useState([]),[body,B]=useState(''),[error,E]=useState(''),[busy,Q]=useState(false),[search,F]=useState(''),[urls,V]=useState({});
  const [linkProducts,LP]=useState([]),[productPicker,PP]=useState(false),[linkedProduct,LS]=useState('');
  const [viewer,showViewer]=useState(null);const [profiles,P]=useState({});
@@ -14,7 +19,31 @@ export default function Messages(){
  useEffect(()=>{let live=true;db.auth.getUser().then(async ({data})=>{if(!data.user)throw Error('Sign in first');const {data:ok,error}=await db.rpc('has_admin_access',{p_permission:'messages'});if(error||!ok)throw Error('Administrator access required');if(live)U(data.user.id);}).catch(e=>E(e.message));return()=>{live=false;stream.current?.getTracks().forEach(t=>t.stop());};},[]);
  useEffect(()=>{if(!uid)return;let live=true;async function load(){const {data,error}=await db.from('support_threads').select('*').order('created_at',{ascending:false});if(live){if(error)E(error.message);else T(data||[]);}}load();const t=setInterval(load,5000);return()=>{live=false;clearInterval(t);};},[uid]);
  useEffect(()=>{if(!uid)return;let live=true;async function loadProfiles(){const {data,error}=await db.from('customer_profiles').select('*').not('auth_user_id','is',null);if(!live)return;if(!error)P(Object.fromEntries((data||[]).map(p=>[p.auth_user_id,p])));}loadProfiles();const t=setInterval(loadProfiles,30000);return()=>{live=false;clearInterval(t);};},[uid]);
- useEffect(()=>{M([]);V({});if(!uid||!selected)return;let live=true;async function load(){const {data,error}=await db.from('support_messages').select('*').eq('customer_id',selected).order('created_at',{ascending:false}).limit(200);if(!live)return;if(error){E(error.message);return;}M((data||[]).reverse());}load();const t=setInterval(load,3000);return()=>{live=false;clearInterval(t);};},[uid,selected]);
+ useEffect(()=>{
+  M([]);V({});if(!uid||!selected)return;
+  let live=true,loading=false,markedThrough='';
+  async function load(){
+   if(loading)return;loading=true;
+   try{
+    const {data,error}=await db.from('support_messages').select('*').eq('customer_id',selected).order('created_at',{ascending:false}).limit(200);
+    if(!live)return;if(error){E(error.message);return;}
+    const newest=data?.[0]?.created_at;
+    M((data||[]).reverse());
+    // Do not mark an unopened, hidden, or failed-to-load conversation. The
+    // timestamp cutoff preserves incoming alerts newer than loaded history.
+    if(newest&&newest!==markedThrough&&document.visibilityState==='visible'){
+     const {data:ids,error:readError}=await db.rpc('mark_support_conversation_read',{p_customer_id:selected,p_through:newest});
+     if(!readError){
+      markedThrough=newest;
+      if(ids?.length)window.dispatchEvent(new CustomEvent('ultra:notifications-read',{detail:{recipientId:uid,ids}}));
+     }
+    }
+   }finally{loading=false;}
+  }
+  load();const t=setInterval(load,3000);
+  document.addEventListener('visibilitychange',load);
+  return()=>{live=false;clearInterval(t);document.removeEventListener('visibilitychange',load);};
+ },[uid,selected]);
  useEffect(()=>{let live=true;Promise.all(messages.filter(m=>m.attachment_path&&!urls[m.id]).map(async m=>{const {data}=await db.storage.from(m.is_color_request?'special-requests-private':'support-private').createSignedUrl(m.attachment_path,3600);return [m.id,data?.signedUrl];})).then(p=>{if(live&&p.some(x=>x[1]))V(old=>({...old,...Object.fromEntries(p.filter(x=>x[1]))}));});return()=>{live=false;};},[messages,urls]);
  async function send(file,customBody=null,productRef=null){if(!selected||busy)return;Q(true);E('');try{let path=null,type=null;if(file){type=file.type.split('/')[0];if(!['image','video','audio'].includes(type)||file.size>52428800)throw Error('Choose media under 50 MB');path=selected+'/'+crypto.randomUUID()+'-'+file.name.replace(/[^a-zA-Z0-9._-]/g,'_');const {error}=await db.storage.from('support-private').upload(path,file,{contentType:file.type});if(error)throw error;}if(!file&&!(customBody??body.trim()))return;const {error}=await db.from('support_messages').insert({customer_id:selected,body:file?'':(customBody??body.trim()),attachment_path:path,attachment_type:type,...(productRef?{product_ref_id:productRef}:{})});if(error)throw error;if(!file&&customBody===null)B('');if(productRef){PP(false);LS('');}}catch(e){E(e.message);}finally{Q(false);}}
  async function openProductPicker(){if(productPicker){PP(false);return;}E('');const {data,error}=await db.from('products').select('id,name,brand,price_cents').eq('active',true).order('name');if(error){E(error.message);return;}LP(data||[]);LS('');PP(true);}
@@ -26,7 +55,7 @@ export default function Messages(){
  const history=useRef(null),fileInput=useRef(null),keepBottom=useRef(true);
  const lastMessage=messages[messages.length-1]?.id;
  useEffect(()=>{if(keepBottom.current&&history.current)history.current.scrollTop=history.current.scrollHeight;},[selected,lastMessage]);
- useEffect(()=>{if(!uid||!requestedCustomer||!threads.some(t=>t.customer_id===requestedCustomer))return;keepBottom.current=true;S(requestedCustomer);E('');},[uid,requestedCustomer,threads]);
+ useEffect(()=>{if(!uid||!requestedCustomer||!threads.some(t=>t.customer_id===requestedCustomer))return;keepBottom.current=true;S(requestedCustomer);setRequestedCustomer('');E('');},[uid,requestedCustomer,threads]);
  const openThread=id=>{keepBottom.current=true;S(id);E('');PP(false);LS('');};
  const closeThread=()=>{S('');E('');};
  const avatar=id=><span className="us-avatar"><span>{customerName(id).slice(0,2).toUpperCase()}</span>{customerPhoto(id)&&<img key={customerPhoto(id)} alt="" src={customerPhoto(id)} onError={e=>e.currentTarget.style.display='none'}/>}</span>;
