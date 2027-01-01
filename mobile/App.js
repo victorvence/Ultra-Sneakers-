@@ -31,6 +31,8 @@ function BrandMark({size=44}){
 const URL=process.env.EXPO_PUBLIC_SUPABASE_URL;
 const KEY=process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY||process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
 const configured=!!URL&&!!KEY;
+// Capture only callback state before the Auth SDK processes the URL; never read or store tokens.
+const authReturn=(()=>{try{if(Platform.OS!=='web'||typeof window==='undefined')return null;const u=new globalThis.URL(window.location.href),h=new URLSearchParams(u.hash.slice(1));const type=h.get('type')||u.searchParams.get('type'),error=h.get('error_code')||u.searchParams.get('error_code');return error==='otp_expired'||error==='access_denied'?'expired':['signup','magiclink','email','invite'].includes(type)?'verified':null;}catch{return null;}})();
 const db=configured?createClient(URL,KEY,{auth:{storage:AsyncStorage,persistSession:true,autoRefreshToken:true,detectSessionInUrl:Platform.OS==='web'}}):null;
 const COLORS={bg:'#101e32',card:'rgba(184,213,250,.10)',line:'rgba(211,233,255,.23)',text:'#f5f7fc',muted:'#bac9dd',red:'#ff9db4',action:'#c91f4c',green:'#8de3b3',amber:'#ffd097',tint:'rgba(236,91,137,.17)',field:'#14243b',solid:'#22354f',media:'#edf1f7'};
 const CRYSTAL_BACKGROUND='radial-gradient(ellipse at 12% 8%, #29496d 0%, transparent 49%), radial-gradient(ellipse at 95% 48%, #472741 0%, transparent 50%), linear-gradient(145deg,#101e32,#0c1423 56%,#1a162b)';
@@ -1048,7 +1050,7 @@ function Store(){
  const {width}=useWindowDimensions();
  const [stripeReturn]=useState(()=>{try{return Platform.OS==='web'&&['success','cancel'].includes(new globalThis.URL(window.location.href).searchParams.get('stripe_return'));}catch{return false;}});
  const [walletReturn]=useState(()=>{try{return Platform.OS==='web'&&new globalThis.URL(window.location.href).searchParams.has('wallet_return');}catch{return false;}});
- const [tab,setTab]=useState(stripeReturn||walletReturn?'account':'home'),[products,setProducts]=useState([]),[busy,setBusy]=useState(true),[catalogReady,setCatalogReady]=useState(false),[error,setError]=useState('');
+ const [tab,setTab]=useState(stripeReturn||walletReturn||authReturn?'account':'home'),[products,setProducts]=useState([]),[busy,setBusy]=useState(true),[catalogReady,setCatalogReady]=useState(false),[error,setError]=useState('');
  const [catalogVersion,setCatalogVersion]=useState(0),[detailRequest,setDetailRequest]=useState(0),[cartRequest,setCartRequest]=useState(0);
  const [detailResult,setDetailResult]=useState(null),[cartResult,setCartResult]=useState(null);
  const [search,setSearch]=useState(''),[brand,setBrand]=useState(''),[model,setModel]=useState(''),[category,setCategory]=useState('all'),[sort,setSort]=useState('featured'),[favorites,setFavorites]=useState([]),[cart,setCart]=useState([]),[hydrated,setHydrated]=useState(false);
@@ -1058,7 +1060,7 @@ function Store(){
  const [requestedSizeGroup,setRequestedSizeGroup]=useState('');
  const [selectedPhotoUrl,setSelectedPhotoUrl]=useState(''),[photoReferenceConfirmed,setPhotoReferenceConfirmed]=useState(false),[manualColorOnly,setManualColorOnly]=useState(false),[photoExplicitConfirmed,setPhotoExplicitConfirmed]=useState(false),[colorExpanded,setColorExpanded]=useState(false),[sizeExpanded,setSizeExpanded]=useState(false);
  const [selectedProduct,setSelectedProduct]=useState(null),[photo,setPhoto]=useState(0),[gender,setGender]=useState(''),[color,setColor]=useState(''),[variantId,setVariantId]=useState(''),[fulfillment,setFulfillment]=useState('stock'),[quantity,setQuantity]=useState(1),[detailMsg,setDetailMsg]=useState('');
- const [session,setSession]=useState(null),[authReady,setAuthReady]=useState(!db),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[register,setRegister]=useState(false),[authBusy,setAuthBusy]=useState(false),[authMsg,setAuthMsg]=useState('');
+ const [session,setSession]=useState(null),[authReady,setAuthReady]=useState(!db),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[register,setRegister]=useState(false),[authBusy,setAuthBusy]=useState(false),[authMsg,setAuthMsg]=useState(authReturn==='expired'?'This email link is invalid or expired. Sign in or request a fresh confirmation below.':'');
  const [authMode,setAuthMode]=useState('password'),[otpStage,setOtpStage]=useState(false),[otpCode,setOtpCode]=useState(''),[otpMail,setOtpMail]=useState(''),[resendAt,setResendAt]=useState(0),[authClock,setAuthClock]=useState(Date.now());
  useEffect(()=>{if(!otpStage)return;const t=setInterval(()=>setAuthClock(Date.now()),1000);return()=>clearInterval(t);},[otpStage]);
  const [orders,setOrders]=useState([]),[orderLoading,setOrderLoading]=useState(false),[orderError,setOrderError]=useState('');
@@ -1378,16 +1380,33 @@ function Store(){
    {!groupReady(l)&&<View style={{gap:5,marginTop:4}}><Text style={s.small}>Identify the US shoe size</Text><View style={s.chips}>{shoeSizeGroups.map(([key,label])=><Chip key={key} label={label} active={false} onPress={()=>setBagSizeGroup(l,key)}/>)}</View></View>}{catalogReady&&cartReady&&!busy&&groupReady(l)&&!validRow(l)&&<Text style={s.notice}>Availability changed. Adjust quantity or remove this item.</Text>}
   </View>;
  }
+ function emailSendError(e){
+  if(e?.status===429||e?.code==='over_email_send_rate_limit'||e?.code==='over_request_rate_limit')return 'Email sending is temporarily limited. Please wait before requesting another email. Your account still requires verification.';
+  if(e?.code==='email_not_confirmed')return 'Your email is not verified yet. Use the newest confirmation email.';
+  return e?.message||'Unable to send the verification email. Please try again later.';
+ }
+ function startEmailCooldown(){setResendAt(Date.now()+60000);setAuthClock(Date.now());}
+ function openSignupConfirmation(mail,message,sent=false){
+  setRegister(false);setAuthMode('confirm');setOtpMail(mail);setOtpCode('');setOtpStage(true);setPassword('');setAuthMsg(message);
+  if(sent)startEmailCooldown();else setResendAt(0);
+ }
+ function requestSignupConfirmation(){
+  const mail=email.trim();
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail)){setAuthMsg('Enter your registered email address first.');return;}
+  openSignupConfirmation(mail,'Use your newest confirmation email or request another one.');
+ }
  async function sendEmailCode(){
   if(!db||authBusy||Date.now()<resendAt)return;
-  const mail=(otpStage?otpMail:email).trim();
+  const mail=(otpStage?otpMail:email).trim(),confirming=authMode==='confirm';
   if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail)){setAuthMsg('Enter a valid email address.');return;}
   setAuthBusy(true);setAuthMsg('');
   try{
-   const {error}=await db.auth.signInWithOtp({email:mail,options:{shouldCreateUser:false,...(Platform.OS==='web'?{emailRedirectTo:window.location.origin+'/'}:{})}});
+   const redirect=Platform.OS==='web'&&typeof window!=='undefined'?{emailRedirectTo:window.location.origin+'/'}:{};
+   const {error}=confirming?await db.auth.resend({type:'signup',email:mail,options:redirect}):await db.auth.signInWithOtp({email:mail,options:{shouldCreateUser:false,...redirect}});
    if(error)throw error;
-   setOtpMail(mail);setOtpCode('');setOtpStage(true);setResendAt(Date.now()+60000);setAuthClock(Date.now());setAuthMsg('Check your email for a one-time code or secure sign-in link.');
-  }catch(e){setAuthMsg('Unable to send the sign-in email. Check the address and try again, or sign in with your password.');}finally{setAuthBusy(false);}
+   setOtpMail(mail);setOtpCode('');setOtpStage(true);startEmailCooldown();
+   setAuthMsg(confirming?'Check your inbox and spam folder for the newest confirmation email.':'Check your email for a one-time code or secure sign-in link.');
+  }catch(e){startEmailCooldown();setAuthMsg(emailSendError(e));}finally{setAuthBusy(false);}
  }
  async function verifyEmailCode(){
   if(!db||authBusy||!otpStage)return;
@@ -1395,14 +1414,14 @@ function Store(){
   setAuthBusy(true);setAuthMsg('');
   try{
    const {error}=await db.auth.verifyOtp({email:otpMail,token:otpCode.trim(),type:'email'});if(error)throw error;
-   setOtpStage(false);setOtpCode('');setOtpMail('');setPassword('');
-  }catch(e){setAuthMsg('Invalid or expired code. Request another code and try again.');}finally{setAuthBusy(false);}
+   setOtpStage(false);setOtpCode('');setOtpMail('');setPassword('');setAuthMode('password');setAuthMsg('');
+  }catch(e){setAuthMsg(e?.status===429?emailSendError(e):'Invalid or expired code. Use the newest email or request another code.');}finally{setAuthBusy(false);}
  }
  function switchAuth(mode){setAuthMode(mode);setOtpStage(false);setOtpCode('');setOtpMail('');setResendAt(0);setAuthMsg('');setPassword('');setRegister(false);}
  async function authenticate(){
   if(!db||authBusy)return;
   const mail=email.trim();
-  if(!mail||!password){setAuthMsg('Enter your email and password.');return;}
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail)||!password){setAuthMsg('Enter a valid email and password.');return;}
   if(register&&checkoutConfig?.customer_registration_enabled!==true){setAuthMsg('Customer registration is not available right now.');return;}
   if(register&&password.length<8){setAuthMsg('Use a password with at least 8 characters.');return;}
   setAuthBusy(true);setAuthMsg('');
@@ -1410,11 +1429,14 @@ function Store(){
    const response=register?await db.auth.signUp({email:mail,password,...(Platform.OS==='web'&&typeof window!=='undefined'?{options:{emailRedirectTo:window.location.origin+'/'}}:{})}):await db.auth.signInWithPassword({email:mail,password});
    if(response.error)throw response.error;
    setPassword('');
-   if(register&&!response.data.session)setAuthMsg('Check your email to confirm your account, then sign in.');
-  }catch(e){setAuthMsg(e.message||'Unable to sign in.');}
+   if(register&&!response.data.session)openSignupConfirmation(mail,'Check your inbox and spam folder for the newest confirmation email. Do not create another account.',true);
+  }catch(e){
+   if(e?.code==='email_not_confirmed'||(!register&&/email not confirmed/i.test(e?.message||'')))openSignupConfirmation(mail,'Your email has not been verified. Use your latest confirmation email or request another.');
+   else setAuthMsg(emailSendError(e));
+  }
   finally{setAuthBusy(false);}
  }
- async function signOut(){setAuthBusy(true);setAuthMsg('');try{const {error}=await db.auth.signOut();if(error)throw error;currentUserRef.current=null;checkoutRedirect.current=false;setDirectPurchase(null);setSession(null);setOrders([]);setPassword('');setOtpStage(false);setOtpCode('');setOtpMail('');}catch(e){setAuthMsg(e.message);}finally{setAuthBusy(false);}}
+ async function signOut(){setAuthBusy(true);setAuthMsg('');try{const {error}=await db.auth.signOut();if(error)throw error;currentUserRef.current=null;checkoutRedirect.current=false;setDirectPurchase(null);setSession(null);setOrders([]);switchAuth('password');}catch(e){setAuthMsg(e.message);}finally{setAuthBusy(false);}}
  function productGrid(rows){
   const columns=width>=800?3:2,w=(Math.min(width,1024)-32-10*(columns-1))/columns;
   return <View style={s.grid}>{rows.map((p,i)=><ProductCard key={p.id} p={p} w={w} isFavorite={favorites.includes(p.id)} onOpen={openProduct} onFavorite={favorite} priority={i<columns*2}/>)}</View>;
@@ -1493,10 +1515,10 @@ function Store(){
  {(selectedCount>100||selectedRows.length>50)&&<Text style={s.notice}>Select a maximum of 100 units across 50 item lines per order.</Text>}
  </>}</>}
  {tab==='checkout'&&(session?<CheckoutScreen key={session.user.id} session={session} cart={checkoutCart} directPurchase={directPurchase} config={checkoutConfig} configBusy={configBusy} configError={configError} refreshConfig={loadCheckoutConfig} goBack={backFromCheckout} goOrders={()=>navigate('account')} onPlaced={finishCheckout} onSubmitBusy={setCheckoutNavigationBusy}/>:<Empty icon="person-outline" title="Sign in to continue" description="You need your Ultra Sneakers account to review and submit an order." button="Sign in" onPress={openCheckout}/>)}
- {tab==='account'&&<><Text style={s.h1}>{heading}</Text>{directPurchase&&!session&&<View style={s.summary}><Text style={s.h2}>Continue your purchase</Text><Text style={s.muted}>{directPurchase.productName} · {directPurchase.sizeLabel?formatRequestedSize(directPurchase.sizeLabel,directPurchase.requestedSizeGroup)+' · ':''}{directPurchase.quantity} item(s)</Text><Text style={s.small}>Sign in to go directly to checkout. Your shopping cart stays unchanged.</Text><Action secondary label="Back to product" onPress={backFromCheckout}/></View>}{!authReady?<ActivityIndicator color={COLORS.red}/>:session?<AccountCenter onPullScope={setAccountPullAllowed} summaryRefreshRef={summaryRefreshRef} key={session.user.id} session={session} orders={orders} orderLoading={orderLoading} orderError={orderError} signOut={signOut} authBusy={authBusy} openSupport={()=>setSupportOpen(true)} openRequests={()=>{setSpecialFocus('');setSpecialMode('list');setSpecialBack('account');navigate('special');}} checkoutConfig={checkoutConfig} initialOrders={stripeReturn} initialWallet={walletReturn} orderFocus={orderFocus}/>:<View style={s.summary}><View style={{flexDirection:'row',alignItems:'center',gap:10}}><Icon name="shield-checkmark-outline" size={26} color={COLORS.red}/><Text style={s.h2}>{register?'Create your account':'Welcome back'}</Text></View>
- {!register&&<View style={{flexDirection:'row',gap:8,flexWrap:'wrap'}}><Chip label="Email & password" active={authMode==='password'} onPress={()=>switchAuth('password')} disabled={authBusy}/><Chip label="Email verification code" active={authMode==='otp'} onPress={()=>switchAuth('otp')} disabled={authBusy}/></View>}
- {authMode==='otp'&&!register?<>{otpStage?<><Text style={s.label}>Check your email</Text><Text style={s.muted}>We sent a sign-in email to {otpMail}. Enter the code or open the secure link.</Text><TextInput accessibilityLabel="Verification code" style={s.input} placeholder="Verification code" keyboardType="number-pad" autoComplete="one-time-code" value={otpCode} onChangeText={v=>setOtpCode(v.replace(/[^0-9]/g,'').slice(0,10))} maxLength={10} editable={!authBusy}/><Action label={authBusy?'Verifying…':'Verify and sign in'} icon="shield-checkmark-outline" disabled={authBusy||otpCode.length<6} onPress={verifyEmailCode}/><Action secondary label={authClock<resendAt?'Resend in '+Math.ceil((resendAt-authClock)/1000)+'s':'Resend email'} disabled={authBusy||authClock<resendAt} onPress={sendEmailCode}/><Pressable onPress={()=>{setOtpStage(false);setOtpCode('');setOtpMail('');setResendAt(0);setAuthMsg('');}} disabled={authBusy}><Text style={s.accountSwitch}>Change email</Text></Pressable></>:<><Text style={s.muted}>Sign in with a temporary verification code sent to your registered email.</Text><CheckoutField label="Email" value={email} onChange={setEmail} placeholder="Email address" keyboardType="email-address" autoCapitalize="none" autoComplete="email" disabled={authBusy}/><Action label={authBusy?'Sending…':'Send verification email'} icon="mail-outline" disabled={authBusy||!configured} onPress={sendEmailCode}/></>}</>:<><Text style={s.label}>Email</Text><TextInput style={s.input} placeholder="Email address" placeholderTextColor={COLORS.muted} autoCapitalize="none" keyboardType="email-address" autoComplete="email" value={email} onChangeText={setEmail}/><Text style={s.label}>Password</Text><TextInput style={s.input} placeholder="Password" secureTextEntry placeholderTextColor={COLORS.muted} autoCapitalize="none" autoComplete={register?'new-password':'current-password'} value={password} onChangeText={setPassword}/><Action label={authBusy?'Please wait…':register?'Create account':'Sign in'} disabled={authBusy||!configured||(register&&checkoutConfig?.customer_registration_enabled!==true)} onPress={authenticate}/></>}
- {(register||checkoutConfig?.customer_registration_enabled===true)?<Pressable disabled={authBusy} onPress={()=>{switchAuth('password');setRegister(!register);}}><Text style={s.accountSwitch}>{register?'Already a member? Sign in':'New here? Create an account'}</Text></Pressable>:<Text style={s.small}>{configBusy?'Loading registration settings…':'New account registration is currently unavailable.'}</Text>}</View>}{!!authMsg&&<Text style={s.notice}>{authMsg}</Text>}</>}
+ {tab==='account'&&<><Text style={s.h1}>{heading}</Text>{directPurchase&&!session&&<View style={s.summary}><Text style={s.h2}>Continue your purchase</Text><Text style={s.muted}>{directPurchase.productName} · {directPurchase.sizeLabel?formatRequestedSize(directPurchase.sizeLabel,directPurchase.requestedSizeGroup)+' · ':''}{directPurchase.quantity} item(s)</Text><Text style={s.small}>Sign in to go directly to checkout. Your shopping cart stays unchanged.</Text><Action secondary label="Back to product" onPress={backFromCheckout}/></View>}{!authReady?<ActivityIndicator color={COLORS.red}/>:session?<AccountCenter onPullScope={setAccountPullAllowed} summaryRefreshRef={summaryRefreshRef} key={session.user.id} session={session} orders={orders} orderLoading={orderLoading} orderError={orderError} signOut={signOut} authBusy={authBusy} openSupport={()=>setSupportOpen(true)} openRequests={()=>{setSpecialFocus('');setSpecialMode('list');setSpecialBack('account');navigate('special');}} checkoutConfig={checkoutConfig} initialOrders={stripeReturn} initialWallet={walletReturn} orderFocus={orderFocus}/>:<View style={s.summary}><View style={{flexDirection:'row',alignItems:'center',gap:10}}><Icon name="shield-checkmark-outline" size={26} color={COLORS.red}/><Text style={s.h2}>{authMode==='confirm'?'Verify your email':register?'Create your account':'Welcome back'}</Text></View>
+ {!register&&authMode!=='confirm'&&<View style={{flexDirection:'row',gap:8,flexWrap:'wrap'}}><Chip label="Email & password" active={authMode==='password'} onPress={()=>switchAuth('password')} disabled={authBusy}/><Chip label="Email verification code" active={authMode==='otp'} onPress={()=>switchAuth('otp')} disabled={authBusy}/></View>}
+ {(authMode==='otp'||authMode==='confirm')&&!register?<>{otpStage?<><Text style={s.label}>Check your email</Text><Text style={s.muted}>Email: {otpMail}. Open the newest secure link or enter the verification code if included. Check your spam folder.</Text><TextInput accessibilityLabel="Verification code" style={s.input} placeholder="Verification code" keyboardType="number-pad" autoComplete="one-time-code" value={otpCode} onChangeText={v=>setOtpCode(v.replace(/[^0-9]/g,'').slice(0,10))} maxLength={10} editable={!authBusy}/><Action label={authBusy?'Verifying…':'Verify and sign in'} icon="shield-checkmark-outline" disabled={authBusy||otpCode.length<6} onPress={verifyEmailCode}/><Action secondary label={authClock<resendAt?'Resend in '+Math.ceil((resendAt-authClock)/1000)+'s':'Resend email'} disabled={authBusy||authClock<resendAt} onPress={sendEmailCode}/><Pressable onPress={()=>{switchAuth(authMode==='confirm'?'password':'otp');}} disabled={authBusy}><Text style={s.accountSwitch}>{authMode==='confirm'?'Back to sign in':'Change email'}</Text></Pressable></>:<><Text style={s.muted}>Sign in with a temporary verification code sent to your registered email.</Text><CheckoutField label="Email" value={email} onChange={setEmail} placeholder="Email address" keyboardType="email-address" autoCapitalize="none" autoComplete="email" disabled={authBusy}/><Action label={authBusy?'Sending…':'Send verification email'} icon="mail-outline" disabled={authBusy||!configured} onPress={sendEmailCode}/></>}</>:<><Text style={s.label}>Email</Text><TextInput style={s.input} placeholder="Email address" placeholderTextColor={COLORS.muted} autoCapitalize="none" keyboardType="email-address" autoComplete="email" value={email} onChangeText={setEmail}/><Text style={s.label}>Password</Text><TextInput style={s.input} placeholder="Password" secureTextEntry placeholderTextColor={COLORS.muted} autoCapitalize="none" autoComplete={register?'new-password':'current-password'} value={password} onChangeText={setPassword}/><Action label={authBusy?'Please wait…':register?'Create account':'Sign in'} disabled={authBusy||!configured||(register&&checkoutConfig?.customer_registration_enabled!==true)} onPress={authenticate}/>{!register&&<Pressable disabled={authBusy||!configured} onPress={requestSignupConfirmation}><Text style={s.accountSwitch}>Didn't receive your confirmation email?</Text></Pressable>}</>}
+ {authMode==='confirm'?null:(register||checkoutConfig?.customer_registration_enabled===true)?<Pressable disabled={authBusy} onPress={()=>{switchAuth('password');setRegister(!register);}}><Text style={s.accountSwitch}>{register?'Already a member? Sign in':'New here? Create an account'}</Text></Pressable>:<Text style={s.small}>{configBusy?'Loading registration settings…':'New account registration is currently unavailable.'}</Text>}</View>}{!!authMsg&&<Text style={s.notice}>{authMsg}</Text>}</>}
  </>}
  </ScrollView>{Platform.OS==='web'&&<WebPullRefresh scrollRef={scroll} scrollKey={tab==='special'?'special-request-scroll':'store-scroll'} scopeKey={tab+':'+(selectedProduct||'')} enabled={webPullEnabled} onRefresh={refreshCurrentView}/>}</KeyboardAvoidingView>
  {visualSearchOpen&&<VisualSearch products={products} refreshCatalog={loadCatalog} renderIcon={(name,size)=><Icon name={name} size={size} color={COLORS.text}/>} onClose={()=>setVisualSearchOpen(false)} onProduct={p=>{setVisualSearchOpen(false);clearCatalogFilters();navigate('shop');openProduct(p);}} onRequest={()=>{setVisualSearchOpen(false);setSpecialFocus('');setSpecialMode('new');setSpecialBack(tab==='shop'?'shop':'home');navigate('special');}}/>}
