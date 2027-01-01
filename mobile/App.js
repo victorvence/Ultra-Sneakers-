@@ -890,7 +890,7 @@ function CustomerSupport({session,close,signIn,context,onContextSent,onOpenReque
      {entries.map(({m,own,newDay,showAvatar})=><React.Fragment key={m.id}>
       {newDay&&<Text style={cs.date}>{chatDate(m.created_at)}</Text>}
       {m.order_ref_id?<View style={cs.orderCard}>
-       <View style={cs.orderLabel}><Icon name="receipt-outline" size={15} color={COLORS.red}/><Text style={cs.orderKicker}>Order received</Text></View>
+       <View style={cs.orderLabel}><Icon name="receipt" size={15} color={COLORS.red}/><Text style={cs.orderKicker}>Order received</Text></View>
        <Text style={{fontSize:18,color:COLORS.text,fontWeight:'800'}}>Order {m.system_order_number}</Text>
        <Text style={cs.messageText} selectable>{m.body}</Text>
        <Pressable accessibilityRole="button" accessibilityLabel={'View order '+m.system_order_number} onPress={()=>onOpenOrder(m.order_ref_id,m.system_order_number)} style={{borderWidth:1,borderColor:'#f195b470',borderRadius:10,padding:10,alignItems:'center'}}><Text style={{color:COLORS.red,fontWeight:'800'}}>View order ›</Text></Pressable>
@@ -928,7 +928,7 @@ const cs=StyleSheet.create({
  header:{...crystalWeb,flexDirection:'row',alignItems:'center',gap:11,paddingHorizontal:12,paddingVertical:12,backgroundColor:'rgba(184,213,250,.13)',borderBottomWidth:1,borderBottomColor:COLORS.line},
  iconButton:{...crystalSurface,width:44,height:44,borderRadius:22,backgroundColor:'rgba(184,213,250,.09)',alignItems:'center',justifyContent:'center'},
  primaryButton:{backgroundColor:COLORS.action,borderColor:'rgba(255,183,206,.48)'},darkButton:{backgroundColor:'rgba(13,25,44,.74)'},
- headerTitle:{fontSize:17,fontWeight:'750',color:COLORS.text},headerSubtitle:{fontSize:13,color:COLORS.muted},
+ headerTitle:{fontSize:17,fontWeight:'700',color:COLORS.text},headerSubtitle:{fontSize:13,color:COLORS.muted},
  privacyIcon:{...crystalSurface,width:38,height:38,borderRadius:19,backgroundColor:COLORS.tint,alignItems:'center',justifyContent:'center'},
  conversation:{flex:1,minHeight:0,backgroundColor:'transparent',overflow:'hidden'},
  guestCard:{...crystalSurface,padding:26,borderRadius:27,gap:14,alignItems:'center',maxWidth:420,width:'100%',alignSelf:'center'},
