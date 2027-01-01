@@ -31,6 +31,8 @@ export default function AdminMenu() {
   const [authorized, setAuthorized] = useState(false);
   const [email, setEmail] = useState('');
   const [error, setError] = useState('');
+  const [notifications, setNotifications] = useState([]);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
 
   useEffect(() => {
     let mounted = true;
@@ -82,6 +84,45 @@ export default function AdminMenu() {
     setOpen(false);
   }, [pathname]);
 
+  useEffect(() => {
+    if (!authorized) {
+      setNotifications([]);
+      return;
+    }
+    let active = true;
+    async function refreshNotifications() {
+      const { data, error: loadError } = await supabase
+        .from('store_notifications')
+        .select('id,title,body,created_at,read_at')
+        .order('created_at', { ascending: false })
+        .limit(30);
+      if (active && !loadError) setNotifications(data || []);
+    }
+    refreshNotifications();
+    const timer = setInterval(refreshNotifications, 15000);
+    const onFocus = () => refreshNotifications();
+    window.addEventListener('focus', onFocus);
+    return () => {
+      active = false;
+      clearInterval(timer);
+      window.removeEventListener('focus', onFocus);
+    };
+  }, [authorized]);
+
+  async function markNotificationRead(id) {
+    const { error: updateError } = await supabase
+      .from('store_notifications')
+      .update({ read_at: new Date().toISOString() })
+      .eq('id', id);
+    if (!updateError) {
+      setNotifications((items) => items.map((item) =>
+        item.id === id ? { ...item, read_at: new Date().toISOString() } : item
+      ));
+    }
+  }
+
+  const unreadCount = notifications.filter((item) => !item.read_at).length;
+
   async function logout() {
     setError('');
 
@@ -119,6 +160,28 @@ export default function AdminMenu() {
           </div>
         </div>
 
+        <div className="us-notification-area">
+          <button type="button" className="us-notification-bell"
+            aria-label={unreadCount + ' unread notifications'}
+            aria-expanded={notificationsOpen}
+            onClick={() => setNotificationsOpen((value) => !value)}>
+            🔔{unreadCount > 0 && <span className="us-notification-count">{unreadCount > 99 ? '99+' : unreadCount}</span>}
+          </button>
+          {notificationsOpen && (
+            <div className="us-notification-panel" role="region" aria-label="Notifications">
+              <strong>Notifications</strong>
+              {notifications.length === 0 && <p>No notifications yet.</p>}
+              {notifications.map((item) => (
+                <div key={item.id} className={'us-notification-item ' + (!item.read_at ? 'us-notification-unread' : '')}>
+                  <strong>{item.title || 'New message'}</strong>
+                  <p>{item.body || ''}</p>
+                  <small>{new Date(item.created_at).toLocaleString()}</small>
+                  {!item.read_at && <button type="button" onClick={() => markNotificationRead(item.id)}>Mark as read</button>}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
         <div className="us-admin-indicator">
           <i /> ADMIN
         </div>
@@ -260,6 +323,16 @@ export default function AdminMenu() {
           font-family: Arial, sans-serif;
         }
 
+        .us-notification-area { position: relative; flex-shrink: 0; }
+        .us-notification-bell { position: relative; background: #242429; border: 1px solid #38383e; border-radius: 10px; color: white; min-width: 44px; height: 44px; cursor: pointer; font-size: 19px; }
+        .us-notification-count { position: absolute; top: -6px; right: -6px; background: #ef2348; color: white; border-radius: 20px; min-width: 19px; padding: 2px 4px; font: bold 11px Arial,sans-serif; }
+        .us-notification-panel { position: absolute; right: 0; top: 50px; width: min(340px, 90vw); max-height: 65vh; overflow-y: auto; background: #17171c; border: 1px solid #38383e; border-radius: 12px; padding: 14px; z-index: 1100; box-shadow: 0 12px 30px #0008; }
+        .us-notification-panel > strong { display: block; margin-bottom: 12px; }
+        .us-notification-item { padding: 10px 0; border-top: 1px solid #38383e; font-size: 12px; overflow-wrap: anywhere; }
+        .us-notification-item p { margin: 5px 0; color: #ccc; }
+        .us-notification-item small { display: block; color: #999; }
+        .us-notification-item button { margin-top: 8px; border: 1px solid #ef2348; border-radius: 7px; background: transparent; color: #ff6a86; padding: 5px 8px; cursor: pointer; }
+        .us-notification-unread { border-left: 3px solid #ef2348; padding-left: 8px; }
         .us-menu-toggle {
           background: #242429;
           color: white;
