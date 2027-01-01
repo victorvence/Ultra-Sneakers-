@@ -12,7 +12,7 @@ export default function Reviews(){
   const ids=[...new Set(all.map(x=>x.product_id))];const names={};for(let n=0;n<ids.length;n+=100){const {data,error}=await db.from('products').select('id,name').in('id',ids.slice(n,n+100));if(error)throw error;for(const p of data)names[p.id]=p.name;}
   setRows(all);setProductNames(names);
  }
- useEffect(()=>{let active=true;async function check(){const {data}=await db.auth.getUser();const user=data?.user;if(!active)return;setApproved(false);setRows([]);if(!user){setLoaded(true);return;}const {data:a,error}=await db.from('admins').select('user_id').eq('user_id',user.id).maybeSingle();if(!active)return;setLoaded(true);setApproved(!error&&!!a);if(a&&!error)load().catch(e=>setMsg(e.message));}check();const {data}=db.auth.onAuthStateChange(()=>setTimeout(check,0));return()=>{active=false;data.subscription.unsubscribe();};},[]);
+ useEffect(()=>{let active=true;async function check(){const {data}=await db.auth.getUser();const user=data?.user;if(!active)return;setApproved(false);setRows([]);if(!user){setLoaded(true);return;}const {data:a,error}=await db.rpc('has_admin_access',{p_permission:'reviews'});if(!active)return;setLoaded(true);setApproved(!error&&!!a);if(a&&!error)load().catch(e=>setMsg(e.message));}check();const {data}=db.auth.onAuthStateChange(()=>setTimeout(check,0));return()=>{active=false;data.subscription.unsubscribe();};},[]);
  async function moderate(r,status){
   if(!approved||busy)return;const e=edits[r.id]||{},reason=(e.reason??r.moderation_reason??'').trim(),reply=(e.reply??r.admin_reply??'').trim();
   if(['hidden','removed'].includes(status)&&!reason)return setMsg('A specific moderation reason is required. Do not suppress legitimate criticism.');

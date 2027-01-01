@@ -12,8 +12,7 @@ export default function RootLayout({ children }) {
   return (
     <html lang="en">
       <body>
-        <AdminMenu />
-        {children}
+        <AdminMenu>{children}</AdminMenu>
       </body>
     </html>
   );
