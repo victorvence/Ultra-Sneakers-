@@ -1,9 +1,10 @@
-# Photo search
-The iPhone/Safari/PWA storefront offers a camera/gallery search. The 224×224 analysis-only image and MobileNet V2 embeddings are computed locally with TensorFlow.js. The selected customer image is not uploaded, stored, sent to a model API, or used for model training. Original catalogue photo URLs/display quality are unchanged.
-
-- The normal Expo app does not import the model runtime. `build-visual-search.mjs` emits a separate browser bundle loaded only after the user selects a photo.
-- The pinned MobileNet V2 model graph/weights are fetched from the official Google TensorFlow.js model distribution only when needed. WebGL is preferred, with CPU fallback. No commercial inference key is required.
-- The public reference index contains compressed visual features from already-public active product photos, keyed by product ID + image URL. Search ignores stale references for unpublished products or removed image URLs. New and changed items are analyzed locally when a customer searches; no administrator action is required.
-- Results rank visual similarity, not authenticity, and may differ for lighting, crops or new angles. The closest suggestions never assert a guaranteed identification.
-- To regenerate the index, export current public product photo metadata; prepare RGB 224×224 letterboxed images on #e5e7eb; provide a JSON array of `{id,name,url,rgb}` (rgb is the local file path). Download the official pinned graph and manifest shards from `MODEL_URL`. Run `node scripts/index-visual-search.mjs refs.json model-dir web/visual-search/index.json`. Existing same-model reference vectors are reused. This process never uses private offers or customer uploads.
-- Model documentation and license: https://github.com/tensorflow/tfjs-models/tree/master/mobilenet (Apache 2.0).
+# Private photo search, v2
+The storefront accepts a camera or gallery photo. A compact RGB565/gradient fingerprint first identifies near-identical catalog photos locally. Strong matches show the same product or very close photos of the same model family; unrelated products and other categories are not presented as equivalent. For unclear images the customer can choose the product type. Results are suggestions, not authentication or guaranteed identification.
+ 
+Fast references are derived from every current public reference photo (32×32 pixels for analysis only). No displayed catalog image is changed or downsampled. Searches refresh the active catalogue, discard stale references, and check new/changed images on demand with a bounded parallel pass. No customer photo is uploaded or persisted.
+ 
+Non-exact searches may additionally run a separately bundled CPU MobileNet V2 worker. The same-model 8-bit quantized official graph is served by the storefront in versioned shards (~3.5 MB instead of 14 MB). A hard 12-second timeout terminates the optional worker; quick results and category selection remain available. Exact matches never start that model. The initial storefront doesn't load any visual model.
+ 
+The visual tools are separately built by scripts/build-visual-search.mjs. Public fingerprints can be regenerated with scripts/build-photo-fingerprints.py (Pillow, NumPy) and semantic references with scripts/index-visual-search.mjs. The original reference image is local during reindexing and must be from an active, public product. Private offers and customer images are excluded.
+ 
+Model derived from the official TensorFlow.js MobileNet V2 graph: https://github.com/tensorflow/tfjs-models/tree/master/mobilenet (Apache 2.0). The quantized weights retain the original graph and per-tensor min/scale encoding. TensorFlow.js dependencies are pinned in package-lock.json.

@@ -12,3 +12,6 @@
 
 /visual-search/*
   Cache-Control: public, max-age=0, must-revalidate
+
+/visual-search/model-v2/*
+  Cache-Control: public, max-age=31536000, immutable

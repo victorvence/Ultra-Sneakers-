@@ -20,7 +20,7 @@ jobs:
           cache: npm
           cache-dependency-path: mobile/package-lock.json
       - run: npm ci
-      - run: node catalog-api.test.mjs && node catalog-sections.test.mjs && node size-guide-data.test.mjs && node visual-search.test.mjs
+      - run: node catalog-api.test.mjs && node catalog-sections.test.mjs && node size-guide-data.test.mjs && node visual-search.test.mjs && node fast-photo-search.test.mjs
       - run: npm run build:web
         env:
           EXPO_PUBLIC_SUPABASE_URL: https://example.supabase.co
