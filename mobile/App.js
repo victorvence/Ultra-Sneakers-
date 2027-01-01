@@ -1455,8 +1455,10 @@ const s=StyleSheet.create({
  bagEta:{flexDirection:'row',alignItems:'center',gap:6,paddingLeft:8},
  cartScrollArea:{minHeight:0},
  cartPage:{paddingBottom:20},
- bagFooter:{...crystalSurface,backgroundColor:COLORS.card,borderTopWidth:1,borderColor:COLORS.line,flexShrink:0},
- bagFooterInner:{width:'100%',maxWidth:1024,alignSelf:'center',paddingHorizontal:16,paddingVertical:10,gap:6},
+ // The cart total is a floating crystal capsule matching the navigation
+ // below it, but both remain normal-flow siblings so they cannot overlap.
+ bagFooter:{...crystalSurface,backgroundColor:'rgba(220,230,245,.11)',borderWidth:1,borderColor:'rgba(255,255,255,.34)',borderRadius:29,width:'96%',maxWidth:1024,alignSelf:'center',flexShrink:0,marginTop:4,...(Platform.OS==='web'?{backdropFilter:'blur(10px) saturate(150%)',WebkitBackdropFilter:'blur(10px) saturate(150%)',boxShadow:'inset 0 1px 2px rgba(255,255,255,.30), inset 0 -1px 2px rgba(255,255,255,.12), 0 5px 18px rgba(0,0,0,.25)'}:{})},
+ bagFooterInner:{width:'100%',maxWidth:1024,alignSelf:'center',paddingHorizontal:12,paddingVertical:8,gap:4},
  bagFooterRow:{flexDirection:'row',alignItems:'center',gap:6},
  bagFooterRowCompact:{flexWrap:'wrap',rowGap:8},
  bagFooterTotal:{flex:1,minWidth:85,gap:2},
@@ -1573,7 +1575,7 @@ const s=StyleSheet.create({
  input:{backgroundColor:COLORS.field,color:COLORS.text,borderColor:COLORS.line,borderWidth:1,borderRadius:10,padding:13,fontSize:16},
  accountSwitch:{color:COLORS.red,fontSize:14,fontWeight:'700',paddingVertical:8,textAlign:'center'},
  nav:{position:'absolute',bottom:8,zIndex:20,flexDirection:'row',backgroundColor:'rgba(220,230,245,.11)',borderWidth:1,borderColor:'rgba(255,255,255,.34)',borderRadius:29,width:'96%',maxWidth:1024,alignSelf:'center',padding:5,...(Platform.OS==='web'?{backdropFilter:'blur(6px) saturate(150%)',WebkitBackdropFilter:'blur(6px) saturate(150%)',boxShadow:'inset 0 1px 2px rgba(255,255,255,.35), inset 0 -1px 2px rgba(255,255,255,.18), 0 4px 16px rgba(0,0,0,.15)'}:{})},
- navDocked:{position:'relative',bottom:0,marginTop:4,flexShrink:0},
+ navDocked:{position:'relative',bottom:0,marginTop:7,flexShrink:0},
  navButton:{flex:1,alignItems:'center',gap:2,paddingVertical:5,borderRadius:23,minWidth:0},
  navButtonActive:{backgroundColor:COLORS.tint},
  navIcon:{width:47,height:36,borderRadius:18,alignItems:'center',justifyContent:'center',position:'relative'},
