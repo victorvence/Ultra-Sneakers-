@@ -999,6 +999,25 @@ const cs=StyleSheet.create({
  share:{...crystalSurface,padding:14,maxHeight:320,gap:8},shareHeader:{flexDirection:'row',justifyContent:'space-between',alignItems:'center'},
  viewer:{flex:1,backgroundColor:'#101015'},viewerHeader:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',padding:10},viewerTitle:{fontSize:15,fontWeight:'700',color:'white'},viewerContent:{flex:1,minHeight:0,alignItems:'center',justifyContent:'center'}
 });
+function contactValues(profile){return {name:typeof profile?.['Full name']==='string'?profile['Full name'].trim():'',phone:typeof profile?.['Phone number']==='string'?profile['Phone number'].trim():''};}
+function validContact(name,phone){const digits=phone.replace(/[^0-9]/g,'');return name.length>=2&&name.length<=120&&phone.length<=40&&/^[+0-9(). -]+$/.test(phone)&&digits.length>=7&&digits.length<=15;}
+function hasContact(user){const {name,phone}=contactValues(user?.user_metadata?.store_profile);return validContact(name,phone);}
+async function saveCustomerContact(userId,profile){
+ const {name,phone}=contactValues(profile);if(!validContact(name,phone))throw Error('Enter your full name and a valid phone number.');
+ const result=await db.auth.getUser();if(result.error)throw result.error;const user=result.data.user;
+ if(user?.id!==userId)throw Error('Your session changed. Sign in again.');
+ const {error}=await db.rpc('save_my_customer_contact',{p_full_name:name,p_phone:phone,p_source:checkoutSource});if(error)throw error;
+ const merged={...user.user_metadata?.store_profile,...profile,'Full name':name,'Phone number':phone};
+ const saved=await db.auth.updateUser({data:{store_profile:merged}});if(saved.error)throw saved.error;
+ return merged;
+}
+function CompleteCustomerProfile({session,signOut,authBusy}){
+ const initial=contactValues(session.user.user_metadata?.store_profile);
+ const [name,N]=useState(initial.name),[phone,P]=useState(initial.phone),[saving,B]=useState(false),[message,M]=useState('');
+ const lock=useRef(false);
+ async function save(){if(lock.current||!validContact(name.trim(),phone.trim()))return;lock.current=true;B(true);M('');try{await saveCustomerContact(session.user.id,{'Full name':name.trim(),'Phone number':phone.trim()});}catch(e){M(e.message||'Unable to save your profile. Please try again.');}finally{lock.current=false;B(false);}}
+ return <SafeAreaView style={s.safe} edges={Platform.OS==='web'?['top']:['top','bottom']}><StatusBar style="light"/><KeyboardAvoidingView style={{flex:1}} behavior={Platform.OS==='ios'?'padding':undefined}><ScrollView contentContainerStyle={[s.page,{flexGrow:1,justifyContent:'center',maxWidth:480,paddingBottom:32}]} keyboardShouldPersistTaps="handled"><View style={{alignItems:'center',gap:10,marginBottom:10}}><BrandMark size={74}/><Text style={s.wordmark}>ULTRA <Text style={s.red}>SNEAKERS</Text></Text></View><View style={s.summary}><Text style={s.h1}>Welcome to Ultra Sneakers</Text><Text style={s.muted}>Complete your profile to get started.</Text><CheckoutField label="Full name" value={name} onChange={N} placeholder="First and last name" maxLength={120} autoComplete="name" disabled={saving}/><CheckoutField label="Phone number" value={phone} onChange={P} placeholder="+1 (555) 123-4567" keyboardType="phone-pad" maxLength={40} autoComplete="tel" disabled={saving}/>{!!message&&<Text accessibilityRole="alert" style={s.notice}>{message}</Text>}<Action label={saving?'Saving…':'Save and continue'} icon="checkmark-circle-outline" disabled={saving||!validContact(name.trim(),phone.trim())} onPress={save}/><Action secondary label={authBusy?'Signing out…':'Sign out'} disabled={saving||authBusy} onPress={signOut}/></View></ScrollView></KeyboardAvoidingView></SafeAreaView>;
+}
 function AccountCenter({session,orders,orderLoading,orderError,signOut,authBusy,openSupport,openRequests,checkoutConfig,initialOrders=false,initialWallet=false,orderFocus=null,onPullScope,summaryRefreshRef}){
  const [page,P]=useState(orderFocus?'orders':initialWallet?'payment':initialOrders?'orders':''),[filter,F]=useState('All orders'),[query,Q]=useState(orderFocus?.number||''),[busy,B]=useState(false),[notice,N]=useState(''),[mail,E]=useState(''),[password,W]=useState('');
  useEffect(()=>{if(orderFocus){P('orders');F('All orders');Q(orderFocus.number||'');}},[orderFocus]);
@@ -1017,7 +1036,7 @@ function AccountCenter({session,orders,orderLoading,orderError,signOut,authBusy,
  const avatarView=(size)=><Pressable accessibilityRole="button" accessibilityLabel="Change profile photo" disabled={busy} onPress={chooseAvatar} style={{width:size,height:size,alignItems:'center',justifyContent:'center'}}>{avatar?<Image source={{uri:avatar}} style={{width:size,height:size,borderRadius:size/2}}/>:<Icon name="person-circle-outline" size={size} color={COLORS.red}/>}<View style={{position:'absolute',right:0,bottom:0,backgroundColor:COLORS.action,borderRadius:14,padding:5}}><Icon name="camera" color="white" size={15}/></View></Pressable>;
  const fields=['Full name','Username','Phone number','Street address','Apartment / Unit','City','State','ZIP code','Country'];
  const menu=[['person-outline','Personal information','profile'],['location-outline','Shipping address','address'],['card-outline','Payment methods','payment'],['shield-checkmark-outline','Account security','security'],['headset-outline','Customer support','support'],['document-text-outline','Terms & Conditions','terms'],['lock-closed-outline','Privacy','privacy']];
- async function save(){B(true);N('');try{const user=await db.auth.getUser();if(user.error)throw user.error;const merged={...user.data.user.user_metadata?.store_profile,...Object.fromEntries(fields.slice(0,3).map(k=>[k,String(draftProfile[k]||'').trim()]))};const {error}=await db.auth.updateUser({data:{store_profile:merged}});if(error)throw error;S(merged);DP(merged);N('Information saved.');}catch(e){N(e.message);}finally{B(false);}}
+ async function save(){B(true);N('');try{const user=await db.auth.getUser();if(user.error)throw user.error;const merged={...user.data.user.user_metadata?.store_profile,...Object.fromEntries(fields.slice(0,3).map(k=>[k,String(draftProfile[k]||'').trim()]))};const saved=await saveCustomerContact(session.user.id,merged);S(saved);DP(saved);N('Information saved.');}catch(e){N(e.message);}finally{B(false);}}
  async function security(kind){B(true);N('');try{if(kind==='password'&&password.length<8)throw Error('Use at least 8 characters.');if(kind==='email'&&!mail.trim())throw Error('Enter your new email.');const {error}=await db.auth.updateUser(kind==='email'?{email:mail.trim()}:{password});if(error)throw error;N(kind==='email'?'Check your email to confirm the change.':'Password updated.');W('');}catch(e){N(e.message);}finally{B(false);}}
  function go(p){N('');EA(false);if(p!=='orders')Q('');if(p==='profile')DP(profile);if(p==='support')openSupport();else P(p);}
  const tabs=['All orders','Processing','Shipped','Delivered','Returns'];
@@ -1085,6 +1104,7 @@ function Store(){
  const [selectedPhotoUrl,setSelectedPhotoUrl]=useState(''),[photoReferenceConfirmed,setPhotoReferenceConfirmed]=useState(false),[manualColorOnly,setManualColorOnly]=useState(false),[photoExplicitConfirmed,setPhotoExplicitConfirmed]=useState(false),[colorExpanded,setColorExpanded]=useState(false),[sizeExpanded,setSizeExpanded]=useState(false);
  const [selectedProduct,setSelectedProduct]=useState(null),[photo,setPhoto]=useState(0),[gender,setGender]=useState(''),[color,setColor]=useState(''),[variantId,setVariantId]=useState(''),[fulfillment,setFulfillment]=useState('stock'),[quantity,setQuantity]=useState(1),[detailMsg,setDetailMsg]=useState('');
  const [session,setSession]=useState(null),[authReady,setAuthReady]=useState(!db),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[register,setRegister]=useState(false),[authBusy,setAuthBusy]=useState(false),[authMsg,setAuthMsg]=useState(authReturn==='expired'?'This email link is invalid or expired. Sign in with your email and password.':'');
+ const profileRequired=!!session?.user&&!hasContact(session.user);
  const [authMode,setAuthMode]=useState('password'),[otpStage,setOtpStage]=useState(false),[otpCode,setOtpCode]=useState(''),[otpMail,setOtpMail]=useState(''),[resendAt,setResendAt]=useState(0),[authClock,setAuthClock]=useState(Date.now());
  useEffect(()=>{if(!otpStage)return;const t=setInterval(()=>setAuthClock(Date.now()),1000);return()=>clearInterval(t);},[otpStage]);
  const [orders,setOrders]=useState([]),[orderLoading,setOrderLoading]=useState(false),[orderError,setOrderError]=useState('');
@@ -1274,8 +1294,8 @@ function Store(){
   if(tab==='checkout')loadCheckoutConfig();
  },[tab]);
  useEffect(()=>{
-  if(tab==='account'&&session?.user?.id&&checkoutRedirect.current){if(directPurchase||canCheckout)navigate('checkout');else navigate('bag');}
- },[tab,session?.user?.id,directPurchase,canCheckout]);
+  if(tab==='account'&&session?.user?.id&&!profileRequired&&checkoutRedirect.current){if(directPurchase||canCheckout)navigate('checkout');else navigate('bag');}
+ },[tab,session?.user?.id,profileRequired,directPurchase,canCheckout]);
  function navigate(next,preserveCheckoutIntent=false){
   if(navigationLock.current)return;
   setRequestedProduct('');setStoreLinkNotice('');
@@ -1481,6 +1501,7 @@ function Store(){
    }
   }finally{pullRunRef.current=false;}
  }
+ if(profileRequired)return <CompleteCustomerProfile key={session.user.id} session={session} signOut={signOut} authBusy={authBusy}/>;
  return <SafeAreaView style={[s.safe,cartDock.viewportStyle]} edges={Platform.OS==='web'?['top']:['top','bottom']}><StatusBar style="light"/><View pointerEvents="none" style={StyleSheet.absoluteFill}>{Platform.OS!=='web'&&<><View style={{position:'absolute',width:540,height:540,borderRadius:270,top:-320,left:-150,backgroundColor:'#29496d',opacity:.55}}/><View style={{position:'absolute',width:450,height:450,borderRadius:225,right:-260,top:230,backgroundColor:'#472741',opacity:.48}}/></>}</View>
  <View style={[s.header,width<440&&{paddingHorizontal:width<360?8:10}]}><Pressable accessibilityRole="button" accessibilityLabel="Ultra Sneakers home" style={[s.brandLockup,width<440&&{flex:1,minWidth:0,gap:width<360?4:6}]} onPress={()=>navigate('home')}><BrandMark size={width<360?30:width<440?37:44}/><View style={{minWidth:0,flexShrink:1}}><Text numberOfLines={1} style={[s.wordmark,width<440&&{fontSize:width<360?13:16,letterSpacing:-.45}]}>ULTRA <Text style={s.red}>SNEAKERS</Text></Text><Text numberOfLines={1} style={[s.logoSub,width<440&&{letterSpacing:.6,fontSize:7}]}>SNEAKERS & CLOTHING</Text></View></Pressable><View style={{flexDirection:'row',alignItems:'center',gap:width<440?4:6,flexShrink:0}}><CustomerNotificationBell db={db} userId={session?.user?.id} chatOpen={supportOpen} onOpen={()=>setSupportOpen(true)} renderIcon={()=> <Icon name="chatbubble-ellipses-outline" size={25} color={COLORS.text}/>} /><CustomerStoreNotifications key={session?.user?.id||'guest'} db={db} userId={session?.user?.id} renderIcon={(name,size)=><Icon name={name} size={size} color={COLORS.text}/>} onOpenChange={setStoreNotificationsOpen} onSignIn={()=>{if(navigationLock.current)return false;navigate('account');}} onOpenOrder={(id,number)=>{if(navigationLock.current)return false;setOrderFocus({id,number});navigate('account');}} onOpenRequest={id=>{if(navigationLock.current)return false;setSpecialFocus(id);setSpecialMode('list');setSpecialBack('account');navigate('special');}}/><Pressable accessibilityRole="button" accessibilityLabel={'Shopping cart, '+count+' items'} style={s.headerBag} onPress={()=>navigate('bag')}><GlassNavIcon name="cart"/>{count>0&&<View style={s.countBadge}><Text style={s.countBadgeText}>{count>99?'99+':count}</Text></View>}</Pressable></View></View>
  <KeyboardAvoidingView style={[{flex:1},cartDock.docked&&s.cartScrollArea]} behavior={Platform.OS==='ios'?'padding':undefined}>
