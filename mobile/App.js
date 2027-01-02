@@ -742,7 +742,7 @@ function CheckoutScreen({session,cart,config,configBusy,configError,refreshConfi
    <View style={s.sectionRow}><Text style={s.h2}>Discount code</Text><Icon name="pricetag-outline" color={COLORS.muted}/></View>
    <CheckoutField label="Coupon (optional)" value={coupon} onChange={editCoupon} placeholder="Enter coupon code" autoCapitalize="characters" maxLength={40} disabled={formLocked}/>
    {!!coupon.trim()&&<Pressable onPress={()=>editCoupon('')} disabled={formLocked}><Text style={s.retryLink}>Remove coupon</Text></Pressable>}
-   <Text style={s.small}>Eligibility and discounts are validated by the store during review.</Text>
+   <Text style={s.small}>Member benefits apply automatically; eligible coupons do not stack. The better discount is applied during review.</Text>
   </View>
   {!!message&&<Text accessibilityLiveRegion="polite" style={s.notice}>{message}</Text>}
   {!!pending&&!retryOrder?<Action label={submitBusy?'Checking previous order…':'Retry previous submission'} disabled={formDisabled||!retryReady} icon="refresh-outline" onPress={()=>submit(true)}/>:!quote&&<Action secondary label={reviewBusy?'Calculating total…':'Calculate total'} disabled={formDisabled||!config||configBusy||config.maintenance_mode||!retryReady||!cart.length} icon="receipt-outline" onPress={review}/>}
@@ -753,7 +753,8 @@ function CheckoutScreen({session,cart,config,configBusy,configError,refreshConfi
    <View style={s.checkoutDivider}/>
    <MoneyRow label="Subtotal" value={quote.subtotal_cents} currency={quote.currency}/>
    <MoneyRow label="Shipping" value={quote.shipping_cents} currency={quote.currency}/>
-   <MoneyRow label={quote.coupon_code?'Discount · '+quote.coupon_code:'Discount'} discount value={quote.discount_cents} currency={quote.currency}/>
+   <MoneyRow label={quote.membership_benefit?customerTier(quote.membership_benefit.tier)?.label+' member discount':quote.coupon_code?'Discount · '+quote.coupon_code:'Discount'} discount value={quote.discount_cents} currency={quote.currency}/>
+   {quote.membership_benefit&&customerTier(quote.membership_benefit.tier)&&<View style={[s.checkoutNotice,{borderWidth:1,borderColor:customerTier(quote.membership_benefit.tier).color,backgroundColor:customerTier(quote.membership_benefit.tier).background}]}><Icon name={customerTier(quote.membership_benefit.tier).icon} size={26} color={customerTier(quote.membership_benefit.tier).color}/><View style={{flex:1,gap:4}}><Text style={[s.label,{marginTop:0,color:customerTier(quote.membership_benefit.tier).color}]}>{customerTier(quote.membership_benefit.tier).label} Member · You saved {checkoutMoney(quote.membership_benefit.discount_cents,quote.currency)}</Text><Text style={s.small}>Your exclusive member benefit is automatically applied. Thank you for shopping with Ultra Sneakers!</Text>{!!coupon.trim()&&<Text style={s.small}>Your member benefit gives you the better discount. Coupons do not stack.</Text>}</View></View>}
    <MoneyRow label="Sales Tax" value={quote.tax_cents} currency={quote.currency}/>
    <View style={s.checkoutDivider}/>
    <MoneyRow label="Total" total value={quote.total_cents} currency={quote.currency}/>
