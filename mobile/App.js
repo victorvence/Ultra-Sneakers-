@@ -1,3 +1,4 @@
+import {contactValues,validContact,hasContact} from './customer-contact.mjs';
 import 'react-native-url-polyfill/auto';
 import React,{useEffect,useState,useMemo,useRef,useCallback,memo} from 'react';
 import {ActivityIndicator,Alert,AppState,Image,Modal,KeyboardAvoidingView,Linking,Platform,Pressable,RefreshControl,ScrollView,StyleSheet,Text,TextInput,View,useWindowDimensions} from 'react-native';
@@ -999,9 +1000,6 @@ const cs=StyleSheet.create({
  share:{...crystalSurface,padding:14,maxHeight:320,gap:8},shareHeader:{flexDirection:'row',justifyContent:'space-between',alignItems:'center'},
  viewer:{flex:1,backgroundColor:'#101015'},viewerHeader:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',padding:10},viewerTitle:{fontSize:15,fontWeight:'700',color:'white'},viewerContent:{flex:1,minHeight:0,alignItems:'center',justifyContent:'center'}
 });
-function contactValues(profile){return {name:typeof profile?.['Full name']==='string'?profile['Full name'].trim():'',phone:typeof profile?.['Phone number']==='string'?profile['Phone number'].trim():''};}
-function validContact(name,phone){const digits=phone.replace(/[^0-9]/g,'');return name.length>=2&&name.length<=120&&phone.length<=40&&/^[+0-9(). -]+$/.test(phone)&&digits.length>=7&&digits.length<=15;}
-function hasContact(user){const {name,phone}=contactValues(user?.user_metadata?.store_profile);return validContact(name,phone);}
 async function saveCustomerContact(userId,profile){
  const {name,phone}=contactValues(profile);if(!validContact(name,phone))throw Error('Enter your full name and a valid phone number.');
  const result=await db.auth.getUser();if(result.error)throw result.error;const user=result.data.user;
