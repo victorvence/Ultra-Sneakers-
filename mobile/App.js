@@ -57,6 +57,8 @@ const productModel=p=>cleanLabel(p.model)||cleanLabel(p.name);
 const categoryEmoji={all:'🛍️',sneakers:'👟',clothing:'👕',men:'👨🏻',women:'👩🏻',accessories:'🧢',bags:'👜',caps:'🧢',slides:'🩴',heels:'👠',boots:'👢',socks:'🧦'};
 const BRAND_LOGOS={
  'nike':require('./assets/brands/nike.png'),
+ // Chanel Inc. interlocking-C brand identifier (public domain US; trademark applies).
+ 'chanel':require('./assets/brands/chanel.png'),
  'nike / louis vuitton':require('./assets/brands/nikelouisvuitton.png'),
  'nike/louis vuitton':require('./assets/brands/nikelouisvuitton.png'),
  'nike x louis vuitton':require('./assets/brands/nikelouisvuitton.png'),
