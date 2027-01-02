@@ -5,6 +5,7 @@
 import { useState, useEffect } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import Link from 'next/link';
+import bootsCategoryIcon from './boots-category-icon.mjs';
 import { revokeAdminPushOnLogout } from './AdminPushAlerts';
 import { createClient } from '@supabase/supabase-js';
 
@@ -25,7 +26,7 @@ const modules = [
   { icon: '🧢', name: 'Caps', path: '/caps', permission: 'products', ready: true },
   { icon: '🩴', name: 'Slides & Slippers', path: '/slides', permission: 'products', ready: true },
   { icon: '👠', name: 'Heels', path: '/heels', permission: 'products', ready: true },
-  { icon: '🥾', name: 'Boots', path: '/boots', permission: 'products', ready: true },
+  { image: bootsCategoryIcon, name: 'Boots', path: '/boots', permission: 'products', ready: true },
   { icon: '🧦', name: 'Socks', path: '/socks', permission: 'products', ready: true },
   { icon: '▰', name: 'Belts', path: '/belts', permission: 'products', ready: true },
   { icon: '★', name: 'Reviews Management', path: '/reviews', permission: 'reviews', ready: true },
@@ -351,7 +352,7 @@ export default function AdminMenu({children}) {
                     aria-disabled="true"
                   >
                     <span className="us-nav-icon">
-                      {item.icon}
+                      {item.image ? <img src={item.image} alt="" aria-hidden="true" width="24" height="24" style={{objectFit:'contain',display:'block'}} /> : item.icon}
                     </span>
 
                     <span className="us-nav-name">
@@ -377,7 +378,7 @@ export default function AdminMenu({children}) {
                   }
                 >
                   <span className="us-nav-icon">
-                    {item.icon}
+                    {item.image ? <img src={item.image} alt="" aria-hidden="true" width="24" height="24" style={{objectFit:'contain',display:'block'}} /> : item.icon}
                   </span>
 
                   <span className="us-nav-name">
