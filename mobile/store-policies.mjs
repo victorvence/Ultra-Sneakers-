@@ -72,7 +72,7 @@ export const STORE_POLICIES={
       ],
       [
         "6. Photos, messages and public reviews",
-        "Photos submitted for visual product search or special requests are used to help identify the requested article or color. Support conversations and their attachments are accessible to authorized staff. If you choose to submit a review for publication, its text, rating and submitted media may appear publicly on the product page. Avoid including private or sensitive personal information in reviews, messages or images."
+        "Photos submitted for visual product search or special requests are used to help identify the requested article or color. Support conversations and their attachments are accessible to authorized staff. If you submit a review, choose how your name will appear: partially hidden (the first three letters of each name are masked), fully anonymous, or your full profile name. A masked name may still be recognizable. Your full name is displayed publicly only if you expressly select that option. After moderation and approval, your chosen display name, rating, text and submitted photos or videos may appear on the product page. Avoid including private or sensitive personal information in reviews, messages or images. Receipt confirmation records that you received the package and does not waive return or refund rights."
       ],
       [
         "7. Cookies, local storage and device controls",

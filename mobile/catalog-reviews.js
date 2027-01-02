@@ -27,18 +27,19 @@ export function ProductReviews({db,productId}){
  const [rows,setRows]=useState([]),[counts,setCounts]=useState([]),[msg,setMsg]=useState(''),[busy,setBusy]=useState(true);
  useEffect(()=>{let alive=true;setBusy(true);setRows([]);setCounts([]);setMsg('');
  const base=()=>db.from('product_reviews');
- Promise.all([base().select('id,stars,body,media_paths,admin_reply,created_at').eq('product_id',productId).eq('status','published').order('created_at',{ascending:false}).limit(50),...[1,2,3,4,5].map(stars=>base().select('id',{count:'exact',head:true}).eq('product_id',productId).eq('status','published').eq('stars',stars))]).then(results=>{if(!alive)return;if(results.some(r=>r.error))throw Error('Unable to load reviews.');setRows(results[0].data||[]);setCounts(results.slice(1).map(x=>x.count||0));}).catch(()=>{if(alive)setMsg('Reviews are unavailable right now.');}).finally(()=>{if(alive)setBusy(false);});return()=>{alive=false;};},[db,productId]);
+ Promise.all([base().select('id,stars,body,media_paths,admin_reply,created_at,display_name').eq('product_id',productId).eq('status','published').order('created_at',{ascending:false}).limit(50),...[1,2,3,4,5].map(stars=>base().select('id',{count:'exact',head:true}).eq('product_id',productId).eq('status','published').eq('stars',stars))]).then(results=>{if(!alive)return;if(results.some(r=>r.error))throw Error('Unable to load reviews.');setRows(results[0].data||[]);setCounts(results.slice(1).map(x=>x.count||0));}).catch(()=>{if(alive)setMsg('Reviews are unavailable right now.');}).finally(()=>{if(alive)setBusy(false);});return()=>{alive=false;};},[db,productId]);
  const count=counts.reduce((a,b)=>a+b,0),average=count?counts.reduce((a,b,i)=>a+b*(i+1),0)/count:0;
  return <View style={st.panel}><Text style={st.heading}>Customer reviews</Text>{busy?<ActivityIndicator color={color.accent}/>:msg?<Text style={st.muted}>{msg}</Text>:!count?<Text style={st.muted}>No published reviews yet.</Text>:<>
  <Text style={st.stars}>★ {average.toFixed(1)} / 5 <Text style={st.muted}>({count} verified reviews)</Text></Text>
  {[5,4,3,2,1].map(n=><View style={st.row} key={n}><Text style={st.muted}>{n} ★</Text><View style={{flex:1,height:7,backgroundColor:color.bg,borderRadius:4,overflow:'hidden'}}><View style={{width:(100*counts[n-1]/count)+'%',height:7,backgroundColor:color.gold}}/></View><Text style={st.muted}>{counts[n-1]}</Text></View>)}
- {rows.map(r=><View style={st.panel} key={r.id}><Text style={st.stars}>{'★'.repeat(r.stars)}{'☆'.repeat(5-r.stars)}</Text><Text style={st.muted}>Verified purchase · {new Date(r.created_at).toLocaleDateString()}</Text><Text style={st.body}>{r.body}</Text>{!!r.media_paths?.length&&<ReviewMedia db={db} paths={r.media_paths}/>} {!!r.admin_reply&&<Text style={st.body}>Ultra Sneakers: {r.admin_reply}</Text>}</View>)}
+ {rows.map(r=><View style={st.panel} key={r.id}><Text style={st.stars}>{'★'.repeat(r.stars)}{'☆'.repeat(5-r.stars)}</Text><Text style={{color:color.text,fontWeight:'700'}}>{r.display_name||'Anonymous customer'}</Text><Text style={st.muted}>Verified purchase · {new Date(r.created_at).toLocaleDateString()}</Text><Text style={st.body}>{r.body}</Text>{!!r.media_paths?.length&&<ReviewMedia db={db} paths={r.media_paths}/>} {!!r.admin_reply&&<Text style={st.body}>Ultra Sneakers: {r.admin_reply}</Text>}</View>)}
  {count>rows.length&&<Text style={st.muted}>Showing the latest {rows.length} reviews.</Text>}</>}</View>;
 }
 const extensions={'image/jpeg':'jpg','image/png':'png','image/webp':'webp','video/mp4':'mp4','video/webm':'webm'};
 function videoDuration(file){return new Promise((resolve,reject)=>{const video=document.createElement('video');const url=globalThis.URL.createObjectURL(file);let done=false;const end=(value,err)=>{if(done)return;done=true;clearTimeout(timer);video.removeAttribute('src');globalThis.URL.revokeObjectURL(url);err?reject(err):resolve(value);};const timer=setTimeout(()=>end(null,Error('Unable to verify video duration.')),10000);video.preload='metadata';video.onloadedmetadata=()=>end(video.duration);video.onerror=()=>end(null,Error('Unable to read video.'));video.src=url;});}
-function ReviewForm({db,item}){
- const [stars,S]=useState(0),[body,T]=useState(''),[files,F]=useState([]),[busy,B]=useState(false),[message,M]=useState(''),[sent,D]=useState(false);const locked=useRef(false),uploaded=useRef(null);
+function maskName(name){return String(name||'').trim().split(/\s+/u).filter(Boolean).map(part=>{const chars=Array.from(part);return '*'.repeat(Math.min(3,chars.length))+chars.slice(3).join('');}).join(' ')||'Anonymous customer';}
+function ReviewForm({db,item,fullName}){
+ const [stars,S]=useState(0),[body,T]=useState(''),[files,F]=useState([]),[busy,B]=useState(false),[message,M]=useState(''),[sent,D]=useState(false),[visibility,V]=useState('masked');const locked=useRef(false),uploaded=useRef(null);
  async function select(raw){if(locked.current)return;locked.current=true;B(true);M('');try{const list=Array.from(raw||[]);if(list.length>5)throw Error('Choose at most five photos or videos.');
   for(const f of list){if(!extensions[f.type])throw Error('Choose JPG, PNG, WebP, MP4 or WebM files.');const video=f.type.startsWith('video/');if(f.size>(video?50:10)*1024*1024)throw Error('Photos: 10 MB max. Videos: 50 MB max.');if(video){const duration=await videoDuration(f);if(!Number.isFinite(duration)||duration>60)throw Error('Videos must be 60 seconds or less.');}}F(list);uploaded.current=null;
  }catch(e){M(e.message);}finally{locked.current=false;B(false);}}
@@ -46,7 +47,7 @@ function ReviewForm({db,item}){
   // Reuse paths if a temporary network error interrupted the same submission.
   if(!uploaded.current)uploaded.current={files,paths:[]};const attempt=uploaded.current;
   for(let i=attempt.paths.length;i<files.length;i++){const file=files[i],path=item.id+'/'+Crypto.randomUUID()+'.'+extensions[file.type];const {error}=await db.storage.from('review-media').upload(path,file,{contentType:file.type,upsert:false});if(error)throw error;attempt.paths.push(path);}
-  const {error}=await db.from('product_reviews').insert({order_item_id:item.id,product_id:item.product_id,stars,body:body.trim(),media_paths:attempt.paths});if(error&&error.code!=='23505')throw error;
+  const {error}=await db.from('product_reviews').insert({order_item_id:item.id,product_id:item.product_id,stars,body:body.trim(),media_paths:attempt.paths,name_visibility:visibility});if(error&&error.code!=='23505')throw error;
   D(true);M(error?'A review has already been submitted for this purchased item.':'Review received. It will appear after moderation.');
  }catch(e){M(e.message||'Could not submit review.');}finally{locked.current=false;B(false);}}
  if(Platform.OS!=='web')return <Text style={st.muted}>Use the online store to submit this review.</Text>;
@@ -56,12 +57,31 @@ function ReviewForm({db,item}){
  <Text style={st.muted}>Optional photos or videos · up to 5 files</Text>
  {React.createElement('input',{type:'file',accept:Object.keys(extensions).join(','),multiple:true,disabled:busy,'aria-label':'Choose review photos and videos',onChange:e=>{select(e.target.files);e.target.value='';},style:{color:color.text,boxSizing:'border-box',maxWidth:'100%'}})}
  {files.map((file,i)=><Text key={i} style={st.muted}>{file.name}</Text>)}{files.length>0&&<Button label="Clear attachments" disabled={busy} onPress={()=>{F([]);uploaded.current=null;}}/>}
- <Text style={st.muted}>Your review and media may be visible to other shoppers after approval. Do not include private information.</Text>
+ <Text style={st.heading}>How should your name appear?</Text>
+ {[['masked','Partially hidden',maskName(fullName)],['anonymous','Fully anonymous','Anonymous customer'],['public','Public full name',fullName||'Your profile name']].map(([value,label,preview])=><Pressable key={value} accessibilityRole="radio" accessibilityState={{checked:visibility===value}} disabled={busy} onPress={()=>V(value)} style={[st.row,{padding:10,borderWidth:1,borderColor:visibility===value?color.accent:color.line,borderRadius:10}]}><Text style={{color:visibility===value?color.accent:color.muted,fontSize:19}}>{visibility===value?'◉':'○'}</Text><View style={{flex:1}}><Text style={st.body}>{label}</Text><Text style={st.muted}>{preview}</Text></View></Pressable>)}
+ <Text style={st.muted}>{visibility==='public'?'Your full profile name will be shown publicly with this review after approval.':visibility==='masked'?'The first three letters of each name are hidden; the rest may still identify you.':'Your name will not be shown.'} Your rating, text and media may be public after approval. Do not include private information in your review or images.</Text>
  <Button label={busy?'Please wait…':'Submit verified review'} disabled={busy||!stars||!body.trim()} onPress={submit}/>{!!message&&<Text style={st.muted} accessibilityLiveRegion="polite">{message}</Text>}</>}</View>;
 }
-export function DeliveredReviews({db,order}){
+export function DeliveredReviews({db,order,fullName}){
  const [items,I]=useState([]),[open,O]=useState(false),[busy,B]=useState(false),[message,M]=useState('');
  if(order.status!=='delivered'||order.payment_status!=='paid'||!order.delivered_at)return null;
  async function load(){if(busy)return;O(true);B(true);M('');try{const {data,error}=await db.from('order_items').select('id,product_id,product_name').eq('order_id',order.id);if(error)throw error;I((data||[]).filter(x=>x.product_id));}catch(e){M(e.message||'Unable to load purchased items.');}finally{B(false);}}
- return <View style={{gap:8}}>{!open?<Button label="Review purchased items" onPress={load}/>:busy?<ActivityIndicator color={color.accent}/>:message?<><Text style={st.muted}>{message}</Text><Button label="Retry" onPress={load}/></>:items.length?items.map(item=><ReviewForm key={item.id} item={item} db={db}/>):<Text style={st.muted}>No reviewable items.</Text>}</View>;
+ return <View style={{gap:8}}>{!open?<Button label="Review purchased items" onPress={load}/>:busy?<ActivityIndicator color={color.accent}/>:message?<><Text style={st.muted}>{message}</Text><Button label="Retry" onPress={load}/></>:items.length?items.map(item=><ReviewForm key={item.id} item={item} db={db} fullName={fullName}/>):<Text style={st.muted}>No reviewable items.</Text>}</View>;
+}
+
+export function ReceiptConfirmation({db,order,onReceived}){
+ const [confirm,C]=useState(false),[busy,B]=useState(false),[message,M]=useState(''),[received,R]=useState(false);
+ const lock=useRef(false);
+ if(order.payment_status!=='paid'||!['shipped','out_for_delivery','delivered'].includes(order.status))return null;
+ if(order.customer_received_at||received)return <Text style={{color:'#9be3ba',fontWeight:'700'}}>✓ Receipt confirmed by you</Text>;
+ async function submit(){
+  if(lock.current||!confirm)return;
+  lock.current=true;B(true);M('');
+  try{const {data,error}=await db.rpc('confirm_my_order_received',{p_order_id:order.id});
+   if(error)throw error;
+   if(data?.status!=='delivered'||!data?.customer_received_at)throw Error('Unable to verify receipt confirmation. Please refresh.');
+   R(true);C(false);await onReceived?.();
+  }catch(e){M(e.message||'Unable to confirm receipt.');}finally{lock.current=false;B(false);}
+ }
+ return <View style={{gap:8}}>{!confirm?<Button label="Confirm package received" onPress={()=>C(true)}/>:<View style={st.panel}><Text style={st.heading}>Did your package arrive?</Text><Text style={st.body}>Confirm only if you actually received this package. This records delivery and enables your review. It does not waive your return or refund rights.</Text><Button label={busy?'Confirming…':'Yes, I received my package'} disabled={busy} onPress={submit}/><Pressable disabled={busy} accessibilityRole="button" onPress={()=>C(false)} style={{padding:10,alignItems:'center'}}><Text style={{color:color.accent,fontWeight:'700'}}>Cancel</Text></Pressable></View>}{!!message&&<Text style={st.muted} accessibilityLiveRegion="polite">{message}</Text>}</View>;
 }
