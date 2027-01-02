@@ -133,3 +133,10 @@ a.equal(bootPixelSuggestion(...studioBoot([38,40,42],[220,216,213]))?.name,'Blac
 a.equal(bootPixelSuggestion(...studioBoot([76,56,55],[30,30,32]))?.name,'Brown / Black');
 a.equal(bootPixelSuggestion(...studioBoot(grayBg))?.name,undefined);
 console.log('Exact printed trim/logo/khaki colorways and pale foreground boot colors passed.');
+
+// Exact handbag labels, including OCR layouts without a readable COLOR header.
+for(const [label,expected] of [['BROWN / CLASSIC MONOGRAM','Brown / Classic Monogram'],['OFF-WHITE / DAMIER AZUR','Off-White / Damier Azur'],['WHITE / MULTICOLOR MONOGRAM','White / Multicolor Monogram']]){
+ a.equal(labelSuggestion('LOUIS VUITTON\n20 CM | '+label+'\nSIZE: 20 CM')?.name,expected);
+ a.equal(labelSuggestion('COLOR:\nSIZE:\n20 CM\n'+label)?.name,expected);
+}
+console.log('Exact 20 cm handbag printed colorways passed.');
