@@ -39,8 +39,19 @@ export function inventoryMatch(candidate,inventory=[]){
 // The product's printed color is more precise than a pixel estimate. In studio
 // images COLOR may be a heading on a separate line, or the colorway may appear
 // after the printed model/SKU code. Accept only a recognizable color.
-const patternNames=/\b(?:classic monogram|monogram eclipse|monogram|damier ebene|eclipse)\b/i;
+const patternNames=/\b(?:classic monogram|monogram eclipse|multicolor monogram|monogram|damier azur|damier ebene|eclipse)\b/i;
+const patternColorLine=/^\s*(?:\d{1,3}\s*CM\s*[|:]\s*)?([a-z][a-z\s-]{1,32}\s*[/+&]\s*(?:classic monogram|monogram eclipse|multicolor monogram|monogram|damier azur|damier ebene|eclipse))\s*(?:\d{1,3}\s*CM)?\s*$/i;
 const titleColor=value=>value.toLowerCase().replace(/(^|[\s\-/])([a-z])/g,(_,prefix,letter)=>prefix+letter.toUpperCase()).replace(/\s*\/\s*/g,' / ');
+const shadeWords=new Set([...aliases.flatMap(([term])=>words(term).split(' ')),'dark','light','deep','pale','blush','rose','baby','hot','bright','matte','metallic','medium','soft','dusty','rust','mauve','ivory','cream','logo','trim','classic','contrast','university','smoke','charcoal','taupe','natural','blackened','warm','cool']);
+// Preserve the printed colorway rather than reducing distinct products to the
+// same broad color family (e.g. White Logo vs White Trim, Chocolate vs Brown).
+function exactPrintedColor(value){
+ const label=normalizeColor(value).replace(/^[^a-z]+|[^a-z]+$/gi,'').replace(/\s*[/+&]\s*/g,' / ');
+ const segments=label.split(/\s*\/\s*/);
+ if(!segments.length||segments.length>4)return null;
+ if(segments.some(segment=>{const terms=words(segment).split(' ').filter(Boolean);return !terms.length||terms.length>5||!colorTokens(segment).length||terms.some(term=>!shadeWords.has(term));}))return null;
+ return titleColor(label);
+}
 function printedColor(value,inventory){
  let label=normalizeColor(String(value||'').split(/\b(?:STYLE|SKU|MODEL|ART[.]?|COLLECTION|CODE|BARCODE|SIGNATURE|ACCESSORIES)\b|[|]|\d{4,}/i)[0]);
  label=label.replace(/^[^a-z0-9]+|[^a-z0-9]+$/gi,'').replace(/\s+[iIlL]\s+(?=(?:CLASSIC\s+)?MONOGRAM|DAMIER|ECLIPSE)/i,' / ');
@@ -58,11 +69,16 @@ function printedColor(value,inventory){
    return {name:inventory.find(x=>words(x)===words(label)||words(x)===words(colorway))||colorway,source:'label',confidence:'review',label};
   }
  }
- return {name:known||tokens.join(' / '),source:'label',confidence:'review',label};
+ const exact=exactPrintedColor(label);
+ // Existing inventory's exact spelling wins. Match ordinary color synonyms
+ // only when no qualifier distinguishes the printed product colorway.
+ const exactInventory=inventory.find(c=>words(c)===words(label)||exact&&words(c)===words(exact));
+ const qualified=exact&&/\b(?:logo|trim|dark|light|deep|pale|blush|rose|chocolate|khaki|midnight|charcoal|taupe|off white)\b/.test(words(exact));
+ return {name:exactInventory||(!qualified&&known)||exact||known||tokens.join(' / '),source:'label',confidence:'review',label};
 }
 export function labelSuggestion(text,inventory=[]){
  const lines=String(text||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
- let explicit=null,sku=null;
+ let explicit=null,sku=null,standalone=null;
  for(let i=0;i<lines.length;i++){
   const line=lines[i];
   const color=line.match(/\b(?:C?OLOR(?:WAY)?|C?OLOUR(?:WAY)?)\s*[:=\-]?\s*(.*)/i);
@@ -79,10 +95,24 @@ export function labelSuggestion(text,inventory=[]){
   // so a shoe name containing a color is not mistaken for a colorway.
   const match=line.match(/^\s*[A-Z]{1,4}[- ]?\d{3,}[A-Z0-9-]*(?:\s+\d{2,4})?\s*(?:[|:]|\s+[iIlL]\s+)\s*(.{2,90})$/i);
   if(match){const candidate=printedColor(match[1],inventory);if(candidate)sku=sku||candidate;}
+  // Many catalog cards have a compact colorway directly under the product
+  // title with no COLOR heading. Accept only a strict standalone color phrase.
+  // Requiring a separator avoids reading unrelated monochrome text as color.
+  const patternLine=line.match(patternColorLine);
+  if(!color&&!match&&patternLine&&colorTokens(patternLine[1]).length){
+   const candidate=printedColor(patternLine[1],inventory);
+   if(candidate&&patternNames.test(candidate.label))standalone=standalone||candidate;
+  }else if(!color&&!match&&/[/+&]/.test(line)&&exactPrintedColor(line)){
+   const candidate=printedColor(line,inventory);
+   if(candidate)standalone=standalone||candidate;
+  }
  }
  // A complete printed colorway wins over a shorter/ambiguous OCR reading.
  if(sku&&explicit&&patternNames.test(sku.label)&&!patternNames.test(explicit.label))return sku;
- return explicit||sku;
+ // A strictly decoded standalone colorway may be more complete than a
+ // garbled tiny boxed COLOR label at the bottom of a product photo.
+ if(standalone&&(!explicit||!exactPrintedColor(explicit.label)&&!patternNames.test(explicit.label)||patternNames.test(standalone.label)&&!patternNames.test(explicit.label)||words(standalone.label).length>words(explicit.label).length&&colorTokens(standalone.label).every(c=>colorTokens(explicit.label).includes(c))))return standalone;
+ return explicit||sku||standalone;
 }
 function hsv(r,g,b){
  r/=255;g/=255;b/=255;const v=Math.max(r,g,b),d=v-Math.min(r,g,b);
@@ -106,35 +136,106 @@ function bucket(r,g,b){
 const distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
 const median=values=>values.sort((a,b)=>a-b)[Math.floor(values.length/2)]||0;
 function rgbAt(data,w,x,y){const i=(y*w+x)*4;return [data[i],data[i+1],data[i+2],data[i+3]];}
-// Weight the middle of the image, and only classify pixels unlike the outer
-// background. If foreground cannot be separated or there are several competing
-// colors, report uncertainty rather than assigning a color to the wrong item.
+// Perceptual color helps detect light beige and pink against neutral marble:
+ // their luminance is close to the background but their chroma is distinctly
+ // different. Do not discard these pixels merely because they're pale.
+const linear=v=>{v/=255;return v<=.04045?v/12.92:Math.pow((v+.055)/1.055,2.4);};
+function lab(r,g,b){
+ r=linear(r);g=linear(g);b=linear(b);
+ const f=x=>x>.008856?Math.cbrt(x):7.787*x+16/116;
+ const x=f((.4124*r+.3576*g+.1805*b)/.95047),y=f(.2126*r+.7152*g+.0722*b),z=f((.0193*r+.1192*g+.9505*b)/1.08883);
+ return [116*y-16,500*(x-y),200*(y-z)];
+}
+const chromaDistance=(a,b)=>Math.hypot(a[1]-b[1],a[2]-b[2]);
+// Distinguish muted pink/beige/chocolate from saturated red/orange.
+function productBucket(r,g,b){
+ const [h,s,v]=hsv(r,g,b);
+ const light=lab(r,g,b)[0];
+ if(v<.23)return 'Black';
+ if(s<.105)return light>87?'White':light>68?'Light Gray':light>45?'Gray':'Dark Gray';
+ if((h<18||h>=335)&&s<.47){
+  if(v<.43&&r-g>7&&Math.abs(g-b)<15)return 'Brown';
+  if(v>.58&&r-g>10&&b>=g-10)return light>66?'Baby Pink':'Pink';
+  if(v>.52&&r-g>10&&g-b>8)return 'Beige';
+ }
+ if(h>=12&&h<65&&s<.48){
+  if(light>81)return 'Cream';
+  if(light>48&&v>.53)return 'Beige';
+  if(light>29&&h>20)return 'Dark Beige';
+  return 'Brown';
+ }
+ if(h>=15&&h<45&&v<.62)return 'Brown';
+ return bucket(r,g,b);
+}
+function colorFamily(name){
+ if(['Brown','Dark Beige','Tan','Beige'].includes(name))return 'warm neutral';
+ if(['Pink','Baby Pink'].includes(name))return 'pink';
+ if(['Blue','Navy Blue','Baby Blue'].includes(name))return 'blue';
+ if(['Purple','Lavender'].includes(name))return 'purple';
+ if(['Black','Dark Gray'].includes(name))return 'dark neutral';
+ if(['White','Cream','Off White','Light Gray'].includes(name))return 'light neutral';
+ return name;
+}
+function groupShade(group){
+ const rows=group.pixels;
+ const p=[0,1,2].map(i=>median(rows.map(row=>row[i])));
+ return productBucket(...p);
+}
+// Use centered connected regions, not a global histogram. The background
+// model is sampled from the outer edge. Isolated labels, chrome reflections,
+// stage lights and marble veining rarely form a central contiguous object.
 export function pixelSuggestion(data,w,h,inventory=[]){
  if(!data||w<8||h<8||data.length!==w*h*4)return null;
  const edge=[];
  for(let y=0;y<h;y+=2)for(let x=0;x<w;x+=2){
-  if(x<.07*w||x>.93*w||y<.07*h||y>.93*h){const p=rgbAt(data,w,x,y);if(p[3]>180)edge.push(p);}
+  if(x<.08*w||x>.92*w||y<.055*h||y>.945*h){const p=rgbAt(data,w,x,y);if(p[3]>180)edge.push(lab(...p));}
  }
- const bg=edge.length?[0,1,2].map(i=>median(edge.map(p=>p[i]))):[255,255,255];
- const totals=new Map(),bgLabels=new Map();let all=0,fg=0;
- for(const p of edge){const k=bucket(...p);bgLabels.set(k,(bgLabels.get(k)||0)+1);}
- for(let y=Math.round(.18*h);y<.82*h;y++)for(let x=Math.round(.12*w);x<.88*w;x++){
-  const p=rgbAt(data,w,x,y);if(p[3]<100)continue;all++;
-  const [_,sat,val]=hsv(...p),diff=distance(p,bg);
-  if(diff<36||(!edge.length&&p[3]<180))continue;
-  const color=bucket(...p);
-  const edgeShare=(bgLabels.get(color)||0)/Math.max(edge.length,1);
-  if(edgeShare>.37&&diff<80)continue;
-  if(sat<.18&&val>.74&&diff<90)continue;
-  const weight=(sat>.22?1.20:1)*(.7+.3*(1-Math.min(1,Math.abs(x-w/2)/(w/2))));
-  totals.set(color,(totals.get(color)||0)+weight);fg+=weight;
+ const transparent=edge.length<Math.max(12,(w+h)*.12);
+ const bg=transparent?[100,0,0]:[0,1,2].map(i=>median(edge.map(p=>p[i])));
+ const mask=new Uint8Array(w*h),pixels=new Array(w*h);
+ let all=0;
+ for(let y=Math.round(.10*h);y<.86*h;y++)for(let x=Math.round(.13*w);x<.87*w;x++){
+  const p=rgbAt(data,w,x,y);if(p[3]<130)continue;all++;
+  const q=lab(...p),cd=chromaDistance(q,bg),ld=Math.abs(q[0]-bg[0]);
+  // A chromatic difference can separate a light object even when brightness
+  // exactly matches the background. Neutral foreground needs stronger edges.
+  if(!transparent&&((cd<9&&ld<14)||Math.hypot(cd,ld)<12))continue;
+  const index=y*w+x;mask[index]=1;pixels[index]={p,q,weight:(.68+.32*(1-Math.min(1,Math.abs(x-w/2)/(w/2))))*(1+Math.min(.75,cd/35))};
  }
- if(all<25||fg/all<.14)return null;
- const ranked=[...totals].sort((a,b)=>b[1]-a[1]);const top=ranked[0],second=ranked[1];
- if(!top||top[1]/fg<.34)return null;
- const names=[top[0]],primary=top[1]/fg;
- if(second&&second[1]/fg>=.25&&primary+second[1]/fg>=.72)names.push(second[0]);
- else if(primary<.58)return null;
+ if(all<25)return null;
+ const seen=new Uint8Array(w*h),components=[];
+ for(let i=0;i<mask.length;i++)if(mask[i]&&!seen[i]){
+  const queue=[i];seen[i]=1;let sx=0,sy=0;
+  for(let j=0;j<queue.length;j++){
+   const k=queue[j],x=k%w,y=(k/w)|0;sx+=x;sy+=y;
+   for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+    if(!dx&&!dy||x+dx<0||x+dx>=w||y+dy<0||y+dy>=h)continue;
+    const next=(y+dy)*w+x+dx;if(mask[next]&&!seen[next]){seen[next]=1;queue.push(next);}
+   }
+  }
+  const cx=sx/queue.length/w,cy=sy/queue.length/h;
+  if(queue.length>=Math.max(10,all*.009)&&cx>.20&&cx<.80&&cy>.115&&cy<.82)components.push(queue);
+ }
+ const groups=new Map();let fg=0,chosen=0;
+ for(const component of components){
+  if(component.length<Math.max(14,all*.018))continue;
+  chosen+=component.length;
+  for(const i of component){
+   const {p,weight}=pixels[i],name=productBucket(...p),family=colorFamily(name);
+   const group=groups.get(family)||{weight:0,pixels:[]};group.weight+=weight;group.pixels.push(p);groups.set(family,group);fg+=weight;
+  }
+ }
+ if(chosen/all<.045||!fg)return null;
+ const ranked=[...groups.entries()].sort((a,b)=>b[1].weight-a[1].weight);
+ const top=ranked[0],second=ranked[1];if(!top)return null;
+ const primary=top[1].weight/fg,secondary=(second?.[1].weight||0)/fg;
+ if(primary<.38&&primary+secondary<.71)return null;
+ const names=[groupShade(top[1])];
+ // A substantial second color is useful, but don't add a tiny disconnected
+ // white logo/marble reflection or a shadow as a second product color.
+ if(second&&secondary>=.24&&primary+secondary>=.75){
+  const accent=groupShade(second[1]);if(accent!==names[0])names.push(accent);
+ }else if(primary<.52)return null;
  const name=inventoryMatch(names.join(' / '),inventory)||names.join(' / ');
  return {name,source:'visual',confidence:'review'};
 }
@@ -168,6 +269,35 @@ export function capPixelSuggestion(data,w,h,inventory=[]){
  const colors=[...new Set([capShade(crown),capShade(brim)])];
  const candidate=colors.join(' / ');
  return {name:inventoryMatch(candidate,inventory)||candidate,source:'visual',confidence:'review'};
+}
+// Tall centered boot photography often contains two vertical shafts. A
+// matching pair of large body patches is reliable evidence of the product's
+// material color even when a white toe or marble platform occupies the image.
+export function bootPixelSuggestion(data,w,h,inventory=[]){
+ if(!data||w<8||h<8||data.length!==w*h*4)return null;
+ const left=regionMedian(data,w,h,.31,.24,.43,.50),right=regionMedian(data,w,h,.52,.18,.62,.45);
+ const bg=regionMedian(data,w,h,.03,.22,.18,.43),bg2=regionMedian(data,w,h,.80,.22,.94,.43);
+ const fallback=()=>pixelSuggestion(data,w,h,inventory);
+ if(!left||!right||!bg||!bg2)return fallback();
+ const l=lab(...left),r=lab(...right),b=lab(...bg),b2=lab(...bg2);
+ const d=(a,z)=>Math.hypot(a[0]-z[0],a[1]-z[1],a[2]-z[2]);
+ if(d(l,r)>25||Math.min(d(l,b),d(l,b2),d(r,b),d(r,b2))<10)return fallback();
+ const body=left.map((v,i)=>(v+right[i])/2);
+ const bodyName=productBucket(...body);
+ const names=[bodyName];
+ // A contrasting toe cap or sole is distinguished from the background only
+ // when two separate inner product regions agree on that accent.
+ const toe=regionMedian(data,w,h,.44,.75,.56,.83),toe2=regionMedian(data,w,h,.63,.66,.73,.74);
+ if(toe&&toe2){
+  const t=lab(...toe),t2=lab(...toe2);
+  const trimShade=p=>{const [_,s,v]=hsv(...p);return v>.67&&s<.15?'White':productBucket(...p);};
+  const accent=trimShade(toe),accent2=trimShade(toe2);
+  const contrast=d(t,l),sameAccent=d(t,t2)<16;
+  if(sameAccent&&contrast>((accent==='White'||accent==='Black')?12:18)&&colorFamily(accent)===colorFamily(accent2)&&colorFamily(accent)!==colorFamily(bodyName)&&
+      ((accent==='Black'||accent==='Dark Gray'||accent==='White')||Math.min(d(t,b),d(t,b2))>=10))names.push(accent);
+ }
+ const name=inventoryMatch(names.join(' / '),inventory)||names.join(' / ');
+ return {name,source:'visual',confidence:'review'};
 }
 export function cleanPhotoMap(images,map){
  return Object.fromEntries([...new Set(images||[])].filter(url=>typeof url==='string'&&url.startsWith('https://')&&url.length<=2048&&normalizeColor(map?.[url])).map(url=>[url,normalizeColor(map[url])]));

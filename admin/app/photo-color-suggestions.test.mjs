@@ -83,3 +83,60 @@ const capColors=[
 ];
 for(const [crown,brim,expected] of capColors)a.equal(capPixelSuggestion(...studioCap(crown,brim))?.name,expected);
 console.log('Studio colorway labels and separate cap crown/brim color analysis passed.');
+
+// Regressions from a studio boot colorway layout: OCR can read the color
+// directly beneath the model name, not just a tiny boxed COLOR heading.
+const bootsLabels=[
+ ['BLACK / WHITE','Black / White'],
+ ['BEIGE / WHITE LOGO','Beige / White Logo'],
+ ['DARK BEIGE / KHAKI','Dark Beige / Khaki'],
+ ['ROSE PINK / WHITE','Rose Pink / White'],
+ ['BEIGE / WHITE TRIM','Beige / White Trim'],
+ ['BLACK / WHITE TRIM','Black / White Trim'],
+ ['CHOCOLATE / BLACK','Chocolate / Black']
+];
+for(const [printed,expected] of bootsLabels){
+ a.equal(labelSuggestion('BRAND\nCC LOGO RUBBER RAIN BOOTS\n'+printed)?.name,expected);
+ a.equal(labelSuggestion('COLOR: '+printed)?.name,expected);
+}
+a.equal(labelSuggestion('MODEL / SIGNATURE ACCESSORIES'),null);
+a.equal(labelSuggestion('COLOR: BEIGE / WHITE TRIM',['Beige / White Logo'])?.name,'Beige / White Trim');
+
+// Pale and muted objects can have nearly identical luminance to gray marble.
+// The detector should consider chroma and connected size, not only brightness.
+const grayBg=[189,190,197];
+const primaryColors=[
+ [[38,40,42],'Black'],
+ [[191,161,119],'Beige'],
+ [[108,92,77],'Dark Beige'],
+ [[209,178,183],'Baby Pink'],
+ [[141,112,101],'Beige'],
+ [[76,56,55],'Brown']
+];
+const {bootPixelSuggestion}=await import('./photo-color-suggestions.mjs');
+function studioBoot(body,trim=body){
+ const width=112,height=84,rgba=new Uint8ClampedArray(width*height*4);
+ for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+  const px=x/width,py=y/height;
+  const shaft=((px>.29&&px<.47)||(px>.49&&px<.67))&&py>.06&&py<.70;
+  const toes=(px>.39&&px<.59&&py>.69&&py<.85)||(px>.60&&px<.75&&py>.60&&py<.75);
+  const c=toes?trim:shaft?body:grayBg;
+  rgba.set([...c,255],(y*width+x)*4);
+ }
+ return [rgba,width,height];
+}
+for(const [rgb,expected] of primaryColors){
+ a.equal(pixelSuggestion(...studioBoot(rgb))?.name,expected);
+ a.equal(bootPixelSuggestion(...studioBoot(rgb))?.name,expected);
+}
+a.equal(bootPixelSuggestion(...studioBoot([38,40,42],[220,216,213]))?.name,'Black / White');
+a.equal(bootPixelSuggestion(...studioBoot([76,56,55],[30,30,32]))?.name,'Brown / Black');
+a.equal(bootPixelSuggestion(...studioBoot(grayBg))?.name,undefined);
+console.log('Exact printed trim/logo/khaki colorways and pale foreground boot colors passed.');
+
+// Exact handbag labels, including OCR layouts without a readable COLOR header.
+for(const [label,expected] of [['BROWN / CLASSIC MONOGRAM','Brown / Classic Monogram'],['OFF-WHITE / DAMIER AZUR','Off-White / Damier Azur'],['WHITE / MULTICOLOR MONOGRAM','White / Multicolor Monogram']]){
+ a.equal(labelSuggestion('LOUIS VUITTON\n20 CM | '+label+'\nSIZE: 20 CM')?.name,expected);
+ a.equal(labelSuggestion('COLOR:\nSIZE:\n20 CM\n'+label)?.name,expected);
+}
+console.log('Exact 20 cm handbag printed colorways passed.');
