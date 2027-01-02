@@ -1,4 +1,4 @@
-import {pixelSuggestion,capPixelSuggestion,labelSuggestion} from './photo-color-suggestions.mjs';
+import {pixelSuggestion,capPixelSuggestion,bootPixelSuggestion,labelSuggestion} from './photo-color-suggestions.mjs';
 const imageFromFile=async file=>{
  const url=URL.createObjectURL(file);
  try{
@@ -14,7 +14,7 @@ export async function suggestPixels(file,inventory,kind){
  const ctx=c.getContext('2d',{willReadFrequently:true});if(!ctx)return null;
  ctx.drawImage(image,0,0,width,height);
  const pixels=ctx.getImageData(0,0,width,height).data;
- return kind==='caps'?capPixelSuggestion(pixels,width,height,inventory):pixelSuggestion(pixels,width,height,inventory);
+ return kind==='caps'?capPixelSuggestion(pixels,width,height,inventory):kind==='boots'?bootPixelSuggestion(pixels,width,height,inventory):pixelSuggestion(pixels,width,height,inventory);
 }
 let worker=null,initializing=null;
 const stop=()=>{const old=worker,p=initializing;worker=null;initializing=null;if(old)void old.terminate().catch(()=>{});else if(p)void p.then(w=>w.terminate()).catch(()=>{});};
@@ -34,7 +34,12 @@ export async function suggestPrintedColor(file,inventory,signal,kind){
  // Crop printed metadata instead of the whole marble stage and icons.
  // On caps, isolate the model line and the left color label (often two lines).
  const target=1000;
- const regions=kind==='caps'?[[.02,.10,.50,.19],[.025,.89,.24,.975]]:[[0,0,.72,.20],[0,.75,.90,1]];
+ // Tight metadata crops enlarge the actual color line, excluding the blue
+ // stage lights, marble texture and technical icons. The broad fallback
+ // covers layouts that place their label further inside the image.
+ const regions=kind==='caps'?[[.02,.10,.50,.19],[.025,.89,.24,.975], [0,0,.55,.24]]:
+  kind==='boots'?[[.02,.015,.40,.18],[.025,.90,.39,.99]]:
+  [[.02,.015,.40,.18],[.025,.90,.39,.99],[0,0,.72,.22],[0,.76,.62,1]];
  const rects=regions.map(([x0,y0,x1,y1])=>{const sw=Math.round(w*(x1-x0)),sh=Math.round(h*(y1-y0));return {x:Math.round(w*x0),y:Math.round(h*y0),sw,sh,dh:Math.max(80,Math.min(450,Math.round(target*sh/sw)))}});
  c.width=target;c.height=rects.reduce((sum,r)=>sum+r.dh,20);const ctx=c.getContext('2d');
  if(!ctx)return null;
