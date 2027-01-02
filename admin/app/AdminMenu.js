@@ -38,6 +38,7 @@ const modules = [
   { icon: '💳', name: 'Payments', path: '/payments', permission: 'payments', ready: true },
   { icon: '🚚', name: 'Shipping', path: '/shipping', permission: 'shipping', ready: true },
   { icon: '📊', name: 'Analytics', path: '/analytics', permission: 'analytics', ready: true },
+  { icon: '🏅', name: 'Membership Benefits', path: '/membership-benefits', permission: 'coupons', ready: true },
   { icon: '🏷', name: 'Discount Coupons', path: '/coupons', permission: 'coupons', ready: true },
   { icon: '📢', name: 'Advertising & Promotions', path: '/advertisements', permission: 'advertisements', ready: true },
   { icon: '🔐', name: 'Team & Access', path: '/team', ownerOnly: true, ready: true },
