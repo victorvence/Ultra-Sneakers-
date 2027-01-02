@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import {catalogPreviewUri} from './catalog-previews.mjs';
+const original="https://aaxuuvogdxlqpjuumqgr.supabase.co/storage/v1/object/public/product-images/9d39516c-56cd-4942-9a54-17d53bc6a2fb/6c05601f-c180-4fd9-802a-bf0f1b86e0c3.jpg";
+assert.equal(catalogPreviewUri(original,true),'/catalog-previews/6c05601f-c180-4fd9-802a-bf0f1b86e0c3.webp');
+assert.equal(catalogPreviewUri(original,false),original);
+const fresh="https://aaxuuvogdxlqpjuumqgr.supabase.co/storage/v1/object/public/product-images/9d39516c-56cd-4942-9a54-17d53bc6a2fb/6c05601f-c180-4fd9-802a-bf0f1b86e0c3.previewable.png";
+assert.equal(catalogPreviewUri(fresh,true),fresh.replace('.previewable.png','.preview.webp'));
+assert.equal(catalogPreviewUri(fresh,false),fresh.replace('.previewable.png','.preview.webp'));
+const unknown=original.replace('6c05601f-c180-4fd9-802a-bf0f1b86e0c3','unknown');
+assert.equal(catalogPreviewUri(unknown,true),unknown);
+const privateURL=original.replace('product-images','private-images');
+assert.equal(catalogPreviewUri(privateURL,true),privateURL);
+const external=original.replace('aaxuuvogdxlqpjuumqgr.supabase.co','example.com');
+assert.equal(catalogPreviewUri(external,true),external);
+assert.equal(catalogPreviewUri(null),null);
+assert.equal(catalogPreviewUri(original+'?download=1'),original+'?download=1');
+console.log('Catalog image preview routing: 9 assertions passed; original URL remains unchanged.');
