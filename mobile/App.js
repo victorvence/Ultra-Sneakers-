@@ -5,6 +5,7 @@ import {SafeAreaProvider,SafeAreaView,useSafeAreaInsets} from 'react-native-safe
 import {StatusBar} from 'expo-status-bar';
 import {Ionicons} from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import bootsCategoryIcon from './boots-category-icon.mjs';
 import {createClient} from '@supabase/supabase-js';
 import * as Crypto from 'expo-crypto';
 import {ProductReviews,DeliveredReviews,ProductVideo} from './catalog-reviews';
@@ -50,7 +51,7 @@ const cartKey=photoCartKey;
 const cleanLabel=value=>typeof value==='string'?value.trim().replace(/\s+/g,' '):'';
 const categoryKey=value=>cleanLabel(value).toLowerCase();
 const productModel=p=>cleanLabel(p.model)||cleanLabel(p.name);
-const categoryEmoji={all:'🛍️',sneakers:'👟',clothing:'👕',men:'👨🏻',women:'👩🏻',accessories:'🧢',bags:'👜',caps:'🧢',slides:'🩴',heels:'👠',boots:'🥾',socks:'🧦'};
+const categoryEmoji={all:'🛍️',sneakers:'👟',clothing:'👕',men:'👨🏻',women:'👩🏻',accessories:'🧢',bags:'👜',caps:'🧢',slides:'🩴',heels:'👠',boots:'👢',socks:'🧦'};
 const BRAND_LOGOS={
  'nike':require('./assets/brands/nike.png'),
  'nike / louis vuitton':require('./assets/brands/nikelouisvuitton.png'),
@@ -145,6 +146,19 @@ function Icon({name,size=21,color=COLORS.text}){
  const base=name.replace(/-outline$/,'');
  const filled=name==='heart';
  return React.createElement('svg',{width:size,height:size,viewBox:'0 0 24 24',fill:filled?color:'none',stroke:color,strokeWidth:1.85,strokeLinecap:'round',strokeLinejoin:'round','aria-hidden':true,focusable:false,style:{flexShrink:0}},React.createElement('path',{d:WEB_ICONS[base]||WEB_ICONS.grid}));
+}
+const quickCategoryItems=[['all','grid-outline','All'],['sneakers','footsteps-outline','Sneakers'],['clothing','shirt-outline','Clothing'],['accessories','shirt-outline','Accessories'],['bags','bag-outline','Bags'],['slides','footsteps-outline','Slides'],['heels','footsteps-outline','Heels'],['boots','footsteps-outline','Boots'],['men','man-outline','Men'],['women','woman-outline','Women'],['stock','flash-outline','In stock'],['preorder','time-outline','Pre-order']];
+function CategoryStrip({category,onChange}){
+ const {width}=useWindowDimensions(),compact=width<540;
+ const scroller=useRef(null),[viewport,setViewport]=useState(0),[contentWidth,setContentWidth]=useState(0),[offset,setOffset]=useState(0);
+ const max=Math.max(0,contentWidth-viewport),overflow=viewport>0&&max>5,atEnd=overflow&&offset>=max-5;
+ const advance=()=>{const x=atEnd?0:Math.min(max,offset+Math.max(80,viewport-48));scroller.current?.scrollTo({x,y:0,animated:true});};
+ return <View style={s.categoryStrip}>
+  <ScrollView ref={scroller} style={s.categoryScroller} horizontal showsHorizontalScrollIndicator={false} scrollEventThrottle={32} onLayout={e=>setViewport(e.nativeEvent.layout.width)} onContentSizeChange={w=>setContentWidth(w)} onScroll={e=>setOffset(Math.max(0,e.nativeEvent.contentOffset.x))} contentContainerStyle={[s.quickCategories,{gap:compact?6:10}]}>
+   {quickCategoryItems.map(([value,icon,label])=><Pressable key={value} accessibilityRole="button" accessibilityLabel={label==='All'?'All products':label} accessibilityState={{selected:category===value}} onPress={()=>onChange(value)} style={[s.categoryButton,{flex:0,minWidth:compact?(value==='accessories'?76:59):(value==='accessories'?90:72),gap:compact?4:6}]}><View style={[s.categoryIcon,compact&&s.categoryIconCompact,category===value&&s.categoryActive]}>{value==='boots'?<Image accessible={false} source={{uri:bootsCategoryIcon}} resizeMode="contain" style={{width:compact?37:41,height:compact?37:41}}/>:categoryEmoji[value]?<Text accessibilityElementsHidden style={{fontSize:compact?28:32,lineHeight:compact?34:40,textAlign:'center'}}>{categoryEmoji[value]}</Text>:<Icon name={icon} size={compact?22:25} color={category===value?COLORS.red:COLORS.text}/>}</View><Text style={[s.categoryLabel,compact&&s.categoryLabelCompact,category===value&&s.red]} numberOfLines={1}>{label}</Text></Pressable>)}
+  </ScrollView>
+  <View style={s.categoryRailSlot}>{overflow&&<Pressable accessibilityRole="button" accessibilityLabel={atEnd?'Scroll categories back to start':'More categories, scroll right'} hitSlop={5} onPress={advance} style={[s.categoryRail,atEnd&&s.categoryRailEnd]}><Icon name={atEnd?'chevron-back':'chevron-forward'} size={13} color={COLORS.text}/></Pressable>}</View>
+ </View>;
 }
 function GlassNavIcon({name,avatar}){
  const colors={home:'#1689df',grid:'#c78a18',heart:'#e32b58',cart:'#168c91',person:'#5968c8',chat:'#4ca9e8'};
@@ -1488,7 +1502,7 @@ function Store(){
  {!!storeLinkNotice&&<Text accessibilityLiveRegion="polite" style={s.notice}>{storeLinkNotice}</Text>}
  {tab==='home'&&!search.trim()&&!brand&&category==='all'&&<StoreAdvertisements onNavigate={heroNavigate} refreshRef={advertisementRefreshRef}/>}
  {tab==='home'&&!search.trim()&&!brand&&category==='all'&&<View style={[s.hero,heroConfig&&{backgroundColor:heroConfig.color+'26'}]}><View style={s.heroCopy}><Pressable disabled={!heroBanner?.button_url} accessibilityRole={heroBanner?.button_url?'link':undefined} onPress={()=>heroNavigate(heroBanner?.button_url)}><Text style={s.heroKicker}>{heroConfig?.subtitle||'ULTRA COLLECTION'}</Text><Text style={s.heroTitle}>{heroBanner?.title||'Step into\nyour style.'}</Text></Pressable><Pressable accessibilityRole="button" onPress={()=>heroNavigate(heroBanner?.button_url)} style={s.heroAction}><Text style={s.heroActionText}>{heroBanner?.button_text||'Shop sneakers'}</Text><Icon name="arrow-forward-outline" color="white" size={17}/></Pressable></View>{(heroBanner?.media_url||heroProduct)&&<Pressable accessibilityRole="button" accessibilityLabel='Explore collection' onPress={()=>heroBanner?heroNavigate(heroBanner.button_url):openProduct(heroProduct)} style={s.heroImageWrap}><ProductImage uri={heroBanner?.media_url||firstImage(heroProduct)} style={s.heroPhoto}/></Pressable>}</View>}
- <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[s.quickCategories,{gap:10}]}>{[['all','grid-outline','All'],['sneakers','footsteps-outline','Sneakers'],['clothing','shirt-outline','Clothing'],['accessories','shirt-outline','Accessories'],['bags','bag-outline','Bags'],['slides','footsteps-outline','Slides'],['heels','footsteps-outline','Heels'],['boots','footsteps-outline','Boots'],['men','man-outline','Men'],['women','woman-outline','Women'],['stock','flash-outline','In stock'],['preorder','time-outline','Pre-order']].map(([value,icon,label])=><Pressable key={value} accessibilityRole="button" accessibilityLabel={label==='All'?'All products':label} accessibilityState={{selected:category===value}} onPress={()=>setCategory(value)} style={[s.categoryButton,{flex:0,minWidth:value==='accessories'?90:72}]}><View style={[s.categoryIcon,category===value&&s.categoryActive]}>{categoryEmoji[value]?<Text accessibilityElementsHidden style={{fontSize:32,lineHeight:40,textAlign:'center'}}>{categoryEmoji[value]}</Text>:<Icon name={value==='belts'&&Platform.OS!=='web'?'resize-outline':icon} size={25} color={category===value?COLORS.red:COLORS.text}/>}</View><Text style={[s.categoryLabel,category===value&&s.red]} numberOfLines={1}>{label}</Text></Pressable>)}</ScrollView>
+ <CategoryStrip category={category} onChange={setCategory}/>
  <View style={s.classification}><View style={s.filterHeading}><Icon name="pricetag-outline" size={18} color={COLORS.red}/><Text style={s.filterTitle}>Shop by brand</Text></View><View style={s.brandGrid}><BrandTile compact={width<500} label="All brands" active={!brand} onPress={()=>selectBrand('')}/>{brands.map(b=><BrandTile compact={width<500} key={b.key} brandKey={b.key} label={b.label} active={brand===b.key} onPress={()=>selectBrand(b.key)}/>)}</View>{!!brand&&models.length>0&&<><Text style={s.filterTitle}>{chosenBrand} models</Text><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.brandChips}><Chip label="All models" active={!model} onPress={()=>setModel('')}/>{models.map(m=><Chip key={m.key} label={m.label} active={model===m.key} onPress={()=>setModel(m.key)}/>)}</ScrollView></>}</View>
  <View style={s.sectionRow}><View style={{flex:1,gap:2}}><Text style={s.h2}>{chosenModel||chosenBrand||(storefrontSections.includes(category)?'Shop '+storefrontSectionNames[category].toLowerCase():tab==='home'?'Discover products':'Shop collection')}</Text><Text style={s.small}>{catalog.length} {catalog.length===1?'product':'products'}</Text></View><Pressable accessibilityRole="button" accessibilityLabel={'Sort: '+(sort==='featured'?'Featured':sort==='low'?'Price low to high':'Price high to low')} onPress={()=>setSort(v=>v==='featured'?'low':v==='low'?'high':'featured')} style={s.sortButton}><Icon name="swap-vertical-outline" size={18} color={COLORS.text}/><Text style={s.sortText}>{sort==='featured'?'Sort':sort==='low'?'Price ↑':'Price ↓'}</Text></Pressable><Pressable accessibilityRole="button" accessibilityLabel="Refresh collection" disabled={busy} onPress={loadCatalog} style={s.refreshIcon}>{busy?<ActivityIndicator size="small" color={COLORS.red}/>:<Icon name="refresh-outline" size={20} color={COLORS.muted}/>}</Pressable></View>
  {busy&&!catalogReady?<ActivityIndicator color={COLORS.red} size="large"/>:error&&!catalogReady?<Empty icon="cloud-offline-outline" title="Unable to load catalog" description={error} button="Try again" onPress={loadCatalog}/>:catalog.length?productGrid(catalog):<Empty icon="search-outline" title="No products found" description={chosenBrand&&!models.length?'No '+chosenBrand+' sneakers are available yet.':'Try another search or check back when new sneakers become available.'} button="Reset filters" onPress={clearCatalogFilters}/>}
@@ -1643,11 +1657,18 @@ const s=StyleSheet.create({
  search:{...crystalSurface,flexDirection:'row',alignItems:'center',gap:9,paddingHorizontal:13,borderRadius:12,borderWidth:1.5,borderColor:COLORS.line,backgroundColor:COLORS.card},
  searchInput:{color:COLORS.text,flex:1,minWidth:0,paddingVertical:12,fontSize:15},
  sectionRow:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',gap:8},
- quickCategories:{flexDirection:'row',justifyContent:'space-between',alignItems:'flex-start',gap:4,paddingVertical:2},
+ categoryStrip:{flexDirection:'row',alignItems:'flex-start',gap:3},
+ categoryScroller:{flex:1,minWidth:0},
+ categoryRailSlot:{width:18,alignItems:'center',paddingTop:5},
+ categoryRail:{...crystalSurface,width:18,height:37,borderRadius:10,alignItems:'center',justifyContent:'center',backgroundColor:'rgba(184,213,250,.16)'},
+ categoryRailEnd:{opacity:.8},
+ quickCategories:{flexDirection:'row',alignItems:'flex-start',gap:4,paddingVertical:2,paddingRight:3},
  categoryButton:{flex:1,minWidth:0,alignItems:'center',gap:6},
  categoryIcon:{height:47,width:47,borderRadius:15,backgroundColor:COLORS.card,borderWidth:1,borderColor:COLORS.line,alignItems:'center',justifyContent:'center'},
+ categoryIconCompact:{height:43,width:43,borderRadius:14},
  categoryActive:{backgroundColor:COLORS.tint,borderColor:COLORS.red},
  categoryLabel:{fontSize:11,fontWeight:'700',color:COLORS.text,textAlign:'center'},
+ categoryLabelCompact:{fontSize:10.5},
  classification:{...crystalSurface,backgroundColor:COLORS.card,borderWidth:1,borderColor:COLORS.line,borderRadius:13,padding:10,gap:8},
  filterHeading:{flexDirection:'row',alignItems:'center',gap:6},
  filterTitle:{color:COLORS.text,fontWeight:'800',fontSize:13},
