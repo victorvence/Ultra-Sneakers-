@@ -90,6 +90,12 @@ function categoryOptions(values){
 }
 
 const WEB_ICONS={
+ medal:'M7 2h4l1 5 1-5h4l-3 7h-4z M12 21a6 6 0 1 0 0-12 6 6 0 0 0 0 12z M12 12v6',
+ ribbon:'M7 2h4l1 5 1-5h4l-3 7h-4z M12 21a6 6 0 1 0 0-12 6 6 0 0 0 0 12z M10 13h4l-4 5h4',
+ 'gold-medal':'M7 2h4l1 5 1-5h4l-3 7h-4z M12 21a6 6 0 1 0 0-12 6 6 0 0 0 0 12z M12 11.5l1.1 2.2 2.4.4-1.8 1.7.4 2.4-2.1-1.1-2.1 1.1.4-2.4-1.8-1.7 2.4-.4z',
+ diamond:'M3 8l4-5h10l4 5-9 13z M3 8h18 M7 3l2 5 3 13 3-13 2-5',
+ crown:'M3 7l5 4 4-7 4 7 5-4-3 11H6z M6 21h12',
+ bag:'M4 7h16l1 14H3z M8 8V6a4 4 0 0 1 8 0v2',
  belt:'M2 8h20v8H2z M8 7h8v10H8z M10 10h4v4h-4z M16 12h3 M5 12h.01 M20 12h.01',
  close:'M6 6l12 12M18 6L6 18',
  camera:'M3 7h4l2-3h6l2 3h4v14H3z M12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z',
@@ -153,7 +159,7 @@ const WEB_ICONS={
  'trash':'M4 6h16 M9 6V3h6v3 M6 6l1 15h10l1-15 M10 10v7m4-7v7',
 };
 function Icon({name,size=21,color=COLORS.text}){
- if(Platform.OS!=='web')return <Ionicons name={name} size={size} color={color}/>;
+ if(Platform.OS!=='web')return <Ionicons name={name==='crown-outline'?'trophy-outline':name==='gold-medal-outline'?'medal-outline':name} size={size} color={color}/>;
  const base=name.replace(/-outline$/,'');
  const filled=name==='heart';
  return React.createElement('svg',{width:size,height:size,viewBox:'0 0 24 24',fill:filled?color:'none',stroke:color,strokeWidth:1.85,strokeLinecap:'round',strokeLinejoin:'round','aria-hidden':true,focusable:false,style:{flexShrink:0}},React.createElement('path',{d:WEB_ICONS[base]||WEB_ICONS.grid}));
@@ -1043,7 +1049,7 @@ function CustomerTierBadge({userId}){
   return()=>{active=false;clearInterval(timer);sub.remove();if(Platform.OS==='web'&&typeof document!=='undefined')document.removeEventListener('visibilitychange',tick);};
  },[userId]);
  const style=customerTier(tier);if(!style)return null;
- return <View accessible accessibilityLabel={style.label+' member'} style={[s.membershipBadge,{borderColor:style.color,backgroundColor:style.background}]}><Icon name={style.icon} size={tier==='vip'?18:15} color={style.color}/><Text style={[s.membershipBadgeLabel,{color:style.color}]}>{style.label} Member</Text></View>;
+ return <View accessible accessibilityLabel={style.label+' member'} style={[s.membershipBadge,{borderColor:style.color,backgroundColor:style.background}]}><Icon name={style.icon} size={17} color={style.color}/><Text style={[s.membershipBadgeLabel,{color:style.color}]}>{style.label} Member</Text></View>;
 }
 function AccountRecoveryHelp({kind,back}){
  const [name,N]=useState(''),[phone,P]=useState(''),[mail,E]=useState(''),[busy,B]=useState(false),[notice,M]=useState(''),[done,D]=useState(false);
@@ -1596,7 +1602,7 @@ function Store(){
  </>}
  {tab==='special'&&<SpecialRequests onPullScope={setSpecialPullAllowed} refreshRef={specialRefreshRef} key={(session?.user?.id||'guest')+'-'+specialMode} initialMode={specialMode} focusId={specialFocus} backLabel={specialBack==='account'?'Back to account':'Back to store'} db={db} session={session} products={products} onBack={()=>navigate(specialBack)} onSignIn={()=>navigate('account')} onProduct={p=>{navigate('shop');openProduct(p);}} onBuyPrivate={buyPrivateOffer} onSupport={r=>{setSupportContext(r);setSupportOpen(true);}}/>}
  {tab==='favorites'&&<><Text style={s.h1}>{heading}</Text>{products.filter(p=>favorites.includes(p.id)).length?productGrid(products.filter(p=>favorites.includes(p.id))):<Empty icon="heart-outline" title="Save your favorites" description="Tap the heart on any product to add it here." button="Explore collection" onPress={()=>navigate('shop')}/>}</>}
- {tab==='bag'&&<><View style={s.bagTitleRow}><View style={{flex:1}}><Text style={s.h1}>Shopping cart <Text style={s.red}>({count})</Text></Text><Text style={s.muted}>{selectedCount} of {count} items selected</Text></View><Pressable accessibilityRole="button" onPress={()=>navigate('shop')} style={s.bagShopLink}><Icon name="grid-outline" size={17} color={COLORS.red}/><Text style={s.bagShopText}>Shop</Text></Pressable></View>
+ {tab==='bag'&&<><View style={s.bagTitleRow}><View style={{flex:1}}><Text style={s.h1}>Shopping cart <Text style={s.red}>({count})</Text></Text><Text style={s.muted}>{selectedCount} of {count} items selected</Text></View><Pressable accessibilityRole="button" onPress={()=>navigate('shop')} style={s.bagShopLink}><Icon name="bag-outline" size={17} color={COLORS.red}/><Text style={s.bagShopText}>Shop</Text></Pressable></View>
  {!hydrated?<ActivityIndicator color={COLORS.red}/>:!cart.length?<Empty icon="cart-outline" title="Your cart is empty" description="Choose a product and size to get started." button="Shop sneakers" onPress={()=>navigate('shop')}/>:<>
  <View style={s.bagToolbar}><View style={s.bagSelectAll}>{bagCheck(allSelected,toggleAllBag,'Select all items',selectedCount>0&&!allSelected)}<Text style={s.label}>Select all</Text></View><Text style={s.small}>{selectedCount} selected</Text></View>
  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.bagFilters}>{bagFilters.map(([key,label,n])=><Pressable key={key} onPress={()=>setBagFilter(key)} accessibilityRole="button" accessibilityState={{selected:bagFilter===key}} style={[s.bagFilter,bagFilter===key&&s.bagFilterActive]}><Text style={[s.bagFilterText,bagFilter===key&&s.bagFilterTextActive]}>{label} ({n})</Text></Pressable>)}</ScrollView>
