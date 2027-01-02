@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import {contactValues, validContact,hasContact} from './customer-contact.mjs';
+assert.equal(hasContact(null),false);
+assert.equal(hasContact({user_metadata:{}}),false);
+assert.equal(hasContact({user_metadata:{store_profile:{'Full name':'Victor'}}}),false);
+assert.deepEqual(contactValues({'Full name':'  Test Client  ','Phone number':'  +1 (555) 123-4567 '}),{name:'Test Client',phone:'+1 (555) 123-4567'});
+assert.equal(validContact('Test Client','+1 (555) 123-4567'),true);
+assert.equal(validContact('Test Client','+55 11 91234-5678'),true);
+for(const p of ['123','abc123456789','1234567890123456',''])assert.equal(validContact('Test Client',p),false);
+for(const n of ['','A','x'.repeat(121)])assert.equal(validContact(n,'5551234567'),false);
+assert.equal(hasContact({user_metadata:{store_profile:{'Full name':'Existing Client','Phone number':'5551234567'}}}),true);
+console.log('Customer contact validation passed');
