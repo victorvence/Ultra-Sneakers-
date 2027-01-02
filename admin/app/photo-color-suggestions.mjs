@@ -39,7 +39,8 @@ export function inventoryMatch(candidate,inventory=[]){
 // The product's printed color is more precise than a pixel estimate. In studio
 // images COLOR may be a heading on a separate line, or the colorway may appear
 // after the printed model/SKU code. Accept only a recognizable color.
-const patternNames=/\b(?:classic monogram|monogram eclipse|monogram|damier ebene|eclipse)\b/i;
+const patternNames=/\b(?:classic monogram|monogram eclipse|multicolor monogram|monogram|damier azur|damier ebene|eclipse)\b/i;
+const patternColorLine=/^\s*(?:\d{1,3}\s*CM\s*[|:]\s*)?([a-z][a-z\s-]{1,32}\s*[/+&]\s*(?:classic monogram|monogram eclipse|multicolor monogram|monogram|damier azur|damier ebene|eclipse))\s*(?:\d{1,3}\s*CM)?\s*$/i;
 const titleColor=value=>value.toLowerCase().replace(/(^|[\s\-/])([a-z])/g,(_,prefix,letter)=>prefix+letter.toUpperCase()).replace(/\s*\/\s*/g,' / ');
 const shadeWords=new Set([...aliases.flatMap(([term])=>words(term).split(' ')),'dark','light','deep','pale','blush','rose','baby','hot','bright','matte','metallic','medium','soft','dusty','rust','mauve','ivory','cream','logo','trim','classic','contrast','university','smoke','charcoal','taupe','natural','blackened','warm','cool']);
 // Preserve the printed colorway rather than reducing distinct products to the
@@ -97,7 +98,11 @@ export function labelSuggestion(text,inventory=[]){
   // Many catalog cards have a compact colorway directly under the product
   // title with no COLOR heading. Accept only a strict standalone color phrase.
   // Requiring a separator avoids reading unrelated monochrome text as color.
-  if(!color&&!match&&/[/+&]/.test(line)&&exactPrintedColor(line)){
+  const patternLine=line.match(patternColorLine);
+  if(!color&&!match&&patternLine&&colorTokens(patternLine[1]).length){
+   const candidate=printedColor(patternLine[1],inventory);
+   if(candidate&&patternNames.test(candidate.label))standalone=standalone||candidate;
+  }else if(!color&&!match&&/[/+&]/.test(line)&&exactPrintedColor(line)){
    const candidate=printedColor(line,inventory);
    if(candidate)standalone=standalone||candidate;
   }
@@ -106,7 +111,7 @@ export function labelSuggestion(text,inventory=[]){
  if(sku&&explicit&&patternNames.test(sku.label)&&!patternNames.test(explicit.label))return sku;
  // A strictly decoded standalone colorway may be more complete than a
  // garbled tiny boxed COLOR label at the bottom of a product photo.
- if(standalone&&(!explicit||!exactPrintedColor(explicit.label)||words(standalone.label).length>words(explicit.label).length&&colorTokens(standalone.label).every(c=>colorTokens(explicit.label).includes(c))))return standalone;
+ if(standalone&&(!explicit||!exactPrintedColor(explicit.label)&&!patternNames.test(explicit.label)||patternNames.test(standalone.label)&&!patternNames.test(explicit.label)||words(standalone.label).length>words(explicit.label).length&&colorTokens(standalone.label).every(c=>colorTokens(explicit.label).includes(c))))return standalone;
  return explicit||sku||standalone;
 }
 function hsv(r,g,b){
