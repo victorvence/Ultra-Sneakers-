@@ -18,7 +18,7 @@ export const STORE_POLICIES={
       ],
       [
         "4. Prices, payment and promotions",
-        "Prices are displayed in US dollars. Shipping is included only when the product or checkout says so; otherwise the charge is disclosed before payment. The final order review shows the subtotal, applicable shipping, discounts, taxes and total. Card and eligible digital-wallet payments are processed securely by Stripe. Payment methods may vary by device or country. Promotional coupons are subject to their displayed terms and availability. Membership classifications are recognition levels and do not automatically change prices or create a discount."
+        "Prices are displayed in US dollars. Shipping is included only when the product or checkout says so; otherwise the charge is disclosed before payment. The final order review shows the subtotal, applicable shipping, discounts, taxes and total. Card and eligible digital-wallet payments are processed securely by Stripe. Payment methods may vary by device or country. Promotional coupons are subject to their displayed terms and availability. Membership classifications may qualify for store-configured benefits, including automatic fixed or percentage discounts on eligible orders. Benefits are subject to the displayed validity period and per-customer order limit; the best eligible membership discount or coupon is applied, without stacking. Changes affect future checkout reviews, not previously placed orders."
       ],
       [
         "5. Shipping and delivery",
