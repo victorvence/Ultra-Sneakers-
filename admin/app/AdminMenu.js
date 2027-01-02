@@ -5,6 +5,7 @@
 import { useState, useEffect } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import Link from 'next/link';
+import {createRefreshGate} from './admin-performance.mjs';
 import bootsCategoryIcon from './boots-category-icon.mjs';
 import { revokeAdminPushOnLogout } from './AdminPushAlerts';
 import { createClient } from '@supabase/supabase-js';
@@ -69,37 +70,63 @@ export default function AdminMenu({children}) {
 
   useEffect(() => {
     let mounted = true;
-    let sequence=0;
-    async function checkAdmin() {
-      const seq=++sequence;
-      const {data,error}=await supabase.auth.getUser();
-      if(!mounted || seq!==sequence)return;
-      if(error||!data.user){
-        setSignedIn(false);setAuthorized(false);setAccess(null);setRecipientId('');setOpen(false);setReady(true);return;
-      }
-      setSignedIn(true);
-      setRecipientId(data.user.id);
-      setEmail(data.user.email||'');
-      const {data:permissions,error:permissionError}=await supabase.rpc('get_my_admin_access');
-      if(!mounted || seq!==sequence)return;
-      if(permissionError||!permissions){
-        setAccess(null);setAuthorized(false);setOpen(false);
-        setError('Unable to verify administrative access. Try signing in again.');
-      }else{
-        setAccess(permissions);
-        setAuthorized(!!permissions.owner || Object.keys(permissions.permissions||{}).length>0);
-        setError('');
-      }
-      setReady(true);
+    let sequence=0,lastUserId='';
+    const gate=createRefreshGate({visible:()=>document.visibilityState!=='hidden'});
+    let queuedTimer;
+    function clearAccess(){
+      setSignedIn(false);setAuthorized(false);setAccess(null);setRecipientId('');setOpen(false);
     }
-    checkAdmin();
-    const {data:listener}=supabase.auth.onAuthStateChange((event)=>{
-      if(event==='SIGNED_OUT') {setSignedIn(false);setAuthorized(false);setAccess(null);setRecipientId('');setOpen(false);}
-      setTimeout(checkAdmin,0);
+    async function checkAdmin(force=false) {
+      if(!mounted||!gate.begin(force))return;
+      const seq=++sequence;
+      try{
+        const {data,error}=await supabase.auth.getUser();
+        if(!mounted || seq!==sequence)return;
+        if(error||!data.user){
+          lastUserId='';clearAccess();setReady(true);return;
+        }
+        const user=data.user;
+        if(lastUserId&&lastUserId!==user.id){setAuthorized(false);setAccess(null);setRecipientId('');setOpen(false);}
+        lastUserId=user.id;
+        setSignedIn(true);
+        setEmail(user.email||'');
+        // The same server-side permissions RPC is still required on every
+        // verification. No authorization results are cached across accounts.
+        const {data:permissions,error:permissionError}=await supabase.rpc('get_my_admin_access');
+        if(!mounted || seq!==sequence)return;
+        if(permissionError||!permissions){
+          setAccess(null);setAuthorized(false);setRecipientId('');setOpen(false);
+          setError('Unable to verify administrative access. Try signing in again.');
+        }else{
+          setAccess(permissions);
+          setAuthorized(!!permissions.owner || Object.keys(permissions.permissions||{}).length>0);
+          setRecipientId(user.id);
+          setError('');
+        }
+        setReady(true);
+      }catch{
+        if(mounted&&seq===sequence){clearAccess();setError('Unable to verify administrative access. Try signing in again.');setReady(true);}
+      }finally{
+        if(gate.finish()&&mounted)queuedTimer=setTimeout(()=>checkAdmin(true),0);
+      }
+    }
+    const refresh=()=>checkAdmin(false);
+    checkAdmin(true);
+    const {data:listener}=supabase.auth.onAuthStateChange((event,session)=>{
+      if(event==='INITIAL_SESSION')return; // initial server verification is already in flight
+      if(event==='SIGNED_OUT'){
+        ++sequence;lastUserId='';gate.cancelQueued();clearAccess();setReady(true);return;
+      }
+      const changed=!!session?.user?.id&&session.user.id!==lastUserId;
+      if(changed){++sequence;clearAccess();setReady(false);}
+      clearTimeout(queuedTimer);
+      queuedTimer=setTimeout(()=>checkAdmin(changed),0);
     });
-    const timer=setInterval(checkAdmin,20000);
-    window.addEventListener('focus',checkAdmin);
-    return ()=>{mounted=false;clearInterval(timer);window.removeEventListener('focus',checkAdmin);listener.subscription.unsubscribe();};
+    const timer=setInterval(refresh,20000);
+    const onVisible=()=>{if(document.visibilityState==='visible')refresh();};
+    window.addEventListener('focus',refresh);
+    document.addEventListener('visibilitychange',onVisible);
+    return ()=>{mounted=false;clearTimeout(queuedTimer);clearInterval(timer);window.removeEventListener('focus',refresh);document.removeEventListener('visibilitychange',onVisible);listener.subscription.unsubscribe();};
   }, []);
 
   useEffect(()=>{
@@ -111,11 +138,6 @@ export default function AdminMenu({children}) {
   }, [pathname]);
 
   useEffect(() => {
-    if (!authorized || !open) return;
-    visibleModules.filter(item => item.ready).forEach(item => router.prefetch(item.path));
-  }, [authorized, open, router]);
-
-  useEffect(() => {
     if (!authorized || !recipientId) {
       setNotifications([]);setUnreadCount(0);
       setNotificationsOpen(false);
@@ -124,9 +146,12 @@ export default function AdminMenu({children}) {
       return;
     }
     let active = true, sequence=0, visible=[];
+    const refreshGate=createRefreshGate({visible:()=>document.visibilityState!=='hidden'});
     setNotifications([]);setUnreadCount(0);setMessageDetails({});
-    async function refreshNotifications() {
+    async function refreshNotifications(force=false) {
+      if(!active||!refreshGate.begin(force)){if(force)++sequence;return;}
       const current=++sequence;
+      try{
       const { data, count, error: loadError } = await supabase
         .from('store_notifications')
         .select('id,event_key,title,body,created_at,read_at',{count:'exact'})
@@ -156,10 +181,12 @@ export default function AdminMenu({children}) {
           preview: message.body?.trim() || (message.attachment_type ? 'Sent ' + message.attachment_type : 'New message')
         }])));
       }
+      }finally{if(refreshGate.finish()&&active)void refreshNotifications(true);}
     }
-    refreshNotifications();
-    const timer = setInterval(refreshNotifications, 15000);
+    refreshNotifications(true);
+    const timer = setInterval(()=>refreshNotifications(), 15000);
     const onFocus = () => refreshNotifications();
+    const onVisible=()=>{if(document.visibilityState==='visible')onFocus();};
     // Successful writes in the conversation page update the bell immediately,
     // while the refresh reconciles the exact count (even beyond 30 visible alerts).
     const onNotificationsRead = event => {
@@ -171,14 +198,16 @@ export default function AdminMenu({children}) {
       const removed=previous-visible.length;
       setNotifications(visible);
       if(removed)setUnreadCount(count=>Math.max(0,count-removed));
-      refreshNotifications();
+      refreshNotifications(true);
     };
     window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange',onVisible);
     window.addEventListener('ultra:notifications-read',onNotificationsRead);
     return () => {
       active = false;
       clearInterval(timer);
       window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange',onVisible);
       window.removeEventListener('ultra:notifications-read',onNotificationsRead);
     };
   }, [authorized,recipientId]);
@@ -370,7 +399,7 @@ export default function AdminMenu({children}) {
                 <Link
                   key={item.name}
                   href={item.path}
-                  prefetch={true}
+                  prefetch={false}
                   onClick={() => setOpen(false)}
                   className={
                     'us-nav-item ' +
