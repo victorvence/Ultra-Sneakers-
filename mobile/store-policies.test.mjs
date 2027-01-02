@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import {POLICY_DATE,STORE_POLICIES} from './store-policies.mjs';
+assert.ok(POLICY_DATE);
+assert.equal(STORE_POLICIES.terms.sections.length,10);
+assert.equal(STORE_POLICIES.privacy.sections.length,10);
+assert.equal(STORE_POLICIES.returns.sections.length,3);
+const text=STORE_POLICIES.returns.sections.map(x=>x.join(' ')).join(' ');
+assert.match(text,/7 calendar days/i);
+assert.match(text,/customer is responsible for return shipping/i);
+assert.match(text,/replacement shipping cost/i);
+assert.match(text,/staff made the error/i);
+assert.match(text,/original payment method or store credit/i);
+assert.match(text,/Store credit has no expiration date/i);
+console.log('Approved policy terms verified');
