@@ -82,7 +82,7 @@ export default function SizeGuide({product,gender,selectedSize,availableSizes=[]
  const show=()=>{setChartGender(gender==='women'||(!gender&&kind==='heels')?'women':'men');setMode(kind==='pants'?'bottoms':'tops');setUnit('cm');setOpen(true);};
  const activeSize=selectedSize&&(gender==='men'||gender==='women')&&gender===chartGender?(footwear&&Number.isFinite(Number(selectedSize))?String(Number(selectedSize)):clothing?normalizedAlpha(selectedSize):selectedSize):null;
  return <>
-  <Pressable accessibilityRole="button" accessibilityLabel="Size Guide" onPress={show} style={g.trigger}><Text style={g.triggerIcon}>↔</Text><Text style={g.triggerText}>Size Guide</Text></Pressable>
+  <Pressable accessibilityRole="button" accessibilityLabel="Size Guide" onPress={show} style={g.trigger}><Text style={g.triggerIcon}>↔</Text><Text style={g.triggerText}>Size Guide · Conversions</Text></Pressable>
   <Modal transparent visible={open} animationType="fade" onRequestClose={close}>
    <View style={g.overlay}>
     <Pressable accessibilityRole="button" accessibilityLabel="Dismiss size guide" onPress={close} style={StyleSheet.absoluteFill}/>
@@ -101,8 +101,8 @@ export default function SizeGuide({product,gender,selectedSize,availableSizes=[]
  </>;
 }
 const g=StyleSheet.create({
- trigger:{flexDirection:'row',alignItems:'center',gap:6,paddingHorizontal:10,paddingVertical:8,borderWidth:1,borderColor:C.line,borderRadius:10,backgroundColor:'rgba(184,213,250,.10)',minHeight:40},
- triggerIcon:{color:C.pink,fontWeight:'900',fontSize:17,lineHeight:20},triggerText:{color:C.pink,fontSize:13,fontWeight:'800'},
+ trigger:{flexDirection:'row',alignItems:'center',gap:5,paddingHorizontal:6,paddingVertical:7,minHeight:44},
+ triggerIcon:{color:C.muted,fontWeight:'700',fontSize:15,lineHeight:19},triggerText:{color:C.pink,fontSize:12,fontWeight:'700',textDecorationLine:'underline'},
  overlay:{flex:1,alignItems:'center',justifyContent:'center',padding:12,backgroundColor:'rgba(3,11,24,.75)'},
  modal:{width:'100%',maxWidth:600,maxHeight:'91%',backgroundColor:C.bg,borderWidth:1,borderColor:C.line,borderRadius:22,padding:14,gap:12,...Platform.select({web:{boxShadow:'0 20px 70px rgba(0,0,0,.55)'},default:{elevation:16}})},
  header:{flexDirection:'row',alignItems:'flex-start',gap:12,paddingBottom:10,borderBottomWidth:1,borderBottomColor:C.line},
