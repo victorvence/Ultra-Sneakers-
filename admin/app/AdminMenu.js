@@ -18,6 +18,7 @@ const supabase = createClient(
 const modules = [
   { icon: '💬', name: 'Customer Messages', path: '/messages', permission: 'messages', ready: true },
   { icon: '🔎', name: 'Special Requests', path: '/special-requests', permission: 'special_requests', ready: true },
+  { icon: '🔗', name: 'Shareable Offers', path: '/shareable-offers', permission: 'special_requests', ready: true },
   { icon: '▦', name: 'Dashboard', path: '/dashboard', permission: 'dashboard', ready: true },
   { icon: '📦', name: 'All Products', path: '/', permission: 'products', ready: true },
   { icon: '👟', name: 'Sneakers', path: '/sneakers', permission: 'products', ready: true },
