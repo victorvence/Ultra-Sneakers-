@@ -82,7 +82,7 @@ export default function SizeGuide({product,gender,selectedSize,availableSizes=[]
  const show=()=>{setChartGender(gender==='women'||(!gender&&kind==='heels')?'women':'men');setMode(kind==='pants'?'bottoms':'tops');setUnit('cm');setOpen(true);};
  const activeSize=selectedSize&&(gender==='men'||gender==='women')&&gender===chartGender?(footwear&&Number.isFinite(Number(selectedSize))?String(Number(selectedSize)):clothing?normalizedAlpha(selectedSize):selectedSize):null;
  return <>
-  <Pressable accessibilityRole="button" accessibilityLabel="Size Guide" onPress={show} style={g.trigger}><Text style={g.triggerIcon}>↔</Text><Text style={g.triggerText}>Size Guide · Conversions</Text></Pressable>
+  <Pressable accessibilityRole="button" accessibilityLabel="Size Guide" onPress={show} style={g.trigger}><View style={g.triggerPill}><Text style={g.triggerIcon}>↔</Text><Text style={g.triggerText}>Size Guide</Text></View></Pressable>
   <Modal transparent visible={open} animationType="fade" onRequestClose={close}>
    <View style={g.overlay}>
     <Pressable accessibilityRole="button" accessibilityLabel="Dismiss size guide" onPress={close} style={StyleSheet.absoluteFill}/>
@@ -101,8 +101,9 @@ export default function SizeGuide({product,gender,selectedSize,availableSizes=[]
  </>;
 }
 const g=StyleSheet.create({
- trigger:{flexDirection:'row',alignItems:'center',gap:5,paddingHorizontal:6,paddingVertical:7,minHeight:44},
- triggerIcon:{color:C.muted,fontWeight:'700',fontSize:15,lineHeight:19},triggerText:{color:C.pink,fontSize:12,fontWeight:'700',textDecorationLine:'underline'},
+ trigger:{alignItems:'center',justifyContent:'center',minHeight:44,flexShrink:0},
+ triggerPill:{flexDirection:'row',alignItems:'center',gap:4,paddingHorizontal:7,paddingVertical:5,borderWidth:1,borderColor:'rgba(255,157,180,.26)',borderRadius:8,backgroundColor:'rgba(236,91,137,.10)'},
+ triggerIcon:{color:C.pink,fontWeight:'800',fontSize:14,lineHeight:16},triggerText:{color:C.pink,fontSize:11,fontWeight:'700'},
  overlay:{flex:1,alignItems:'center',justifyContent:'center',padding:12,backgroundColor:'rgba(3,11,24,.75)'},
  modal:{width:'100%',maxWidth:600,maxHeight:'91%',backgroundColor:C.bg,borderWidth:1,borderColor:C.line,borderRadius:22,padding:14,gap:12,...Platform.select({web:{boxShadow:'0 20px 70px rgba(0,0,0,.55)'},default:{elevation:16}})},
  header:{flexDirection:'row',alignItems:'flex-start',gap:12,paddingBottom:10,borderBottomWidth:1,borderBottomColor:C.line},
